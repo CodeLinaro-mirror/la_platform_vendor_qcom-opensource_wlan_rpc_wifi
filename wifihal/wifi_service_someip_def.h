@@ -1,0 +1,16 @@
+/*
+ * Copyright (c) 2023 Qualcomm Innovation Center, Inc. All rights reserved.
+ * SPDX-License-Identifier: BSD-3-Clause-Clear
+ */
+
+#pragma once
+
+#include "wifi_someip_def.h"
+
+#include "someip_common_def.h"
+
+#define WIFI_INSTANCE_ID              ((uint16_t) 0x1110)
+
+#define WIFI_EVENTGROUP_ID            ((uint16_t) 0xAAA0)
+
+#define WIFI_CLIENT_APP_NAME           "wifi_hal_client"
