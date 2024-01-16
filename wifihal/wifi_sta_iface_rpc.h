@@ -14,7 +14,7 @@
  * limitations under the License.
  *
  * Changes from Qualcomm Innovation Center are provided under the following license:
- * Copyright (c) 2023 Qualcomm Innovation Center, Inc. All rights reserved.
+ * Copyright (c) 2023-2024 Qualcomm Innovation Center, Inc. All rights reserved.
  * SPDX-License-Identifier: BSD-3-Clause-Clear
  */
 
@@ -39,15 +39,11 @@ namespace wifi {
  */
 class WifiStaIfaceRpc : public BnWifiStaIface {
   public:
-    WifiStaIfaceRpc(const std::string& ifname, const int32_t staInstanceId,
-                 const std::weak_ptr<legacy_hal::WifiLegacyHal> legacy_hal,
-                 const std::weak_ptr<iface_util::WifiIfaceUtil> iface_util);
+    WifiStaIfaceRpc(const std::string& ifname, const int32_t staInstanceId);
 
     // Factory method - use instead of default constructor.
     static std::shared_ptr<WifiStaIfaceRpc> create(
-            const std::string& ifname, const int32_t staInstanceId, 
-            const std::weak_ptr<legacy_hal::WifiLegacyHal> legacy_hal,
-            const std::weak_ptr<iface_util::WifiIfaceUtil> iface_util);
+            const std::string& ifname, const int32_t staInstanceId);
 
     // Refer to |WifiChip::invalidate()|.
     void invalidate();
@@ -141,8 +137,6 @@ class WifiStaIfaceRpc : public BnWifiStaIface {
 
     std::string ifname_;
 	int32_t staInstanceId_;
-    std::weak_ptr<legacy_hal::WifiLegacyHal> legacy_hal_;
-    std::weak_ptr<iface_util::WifiIfaceUtil> iface_util_;
     std::weak_ptr<WifiStaIfaceRpc> weak_ptr_this_;
     bool is_valid_;
     aidl_callback_util::AidlCallbackHandler<IWifiStaIfaceEventCallback> event_cb_handler_;

@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2023 Qualcomm Innovation Center, Inc. All rights reserved.
+ * Copyright (c) 2023-2024 Qualcomm Innovation Center, Inc. All rights reserved.
  * SPDX-License-Identifier: BSD-3-Clause-Clear
  */
 
@@ -9,10 +9,10 @@
 
 #include <aidl/android/hardware/wifi/IWifi.h>
 #include "wifi_rpc.h"
-#include "wifi_reqcfm.h"
-#include "wifi_chip_reqcfm.h"
-#include "wifi_sta_iface_reqcfm.h"
-#include "wifi_ap_iface_reqcfm.h"
+#include "wifi_msg.h"
+#include "wifi_chip_msg.h"
+#include "wifi_sta_iface_msg.h"
+#include "wifi_ap_iface_msg.h"
 #include "wifi_service_someip_def.h"
 #include "common_util.h"
 

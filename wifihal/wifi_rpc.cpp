@@ -14,7 +14,7 @@
  * limitations under the License.
  *
  * Changes from Qualcomm Innovation Center are provided under the following license:
- * Copyright (c) 2023 Qualcomm Innovation Center, Inc. All rights reserved.
+ * Copyright (c) 2023-2024 Qualcomm Innovation Center, Inc. All rights reserved.
  * SPDX-License-Identifier: BSD-3-Clause-Clear
  */
 
@@ -27,6 +27,7 @@
 #include "aidl_return_util.h"
 #include "aidl_sync_util.h"
 #include "wifi_status_util.h"
+#include "wifi_feature_flags.h"
 
 namespace {
 // Starting Chip ID, will be assigned to primary chip
@@ -40,15 +41,9 @@ namespace wifi {
 using aidl_return_util::validateAndCall;
 using aidl_return_util::validateAndCallWithLock;
 using aidl_sync_util::acquireGlobalLock;
+using feature_flags::WifiFeatureFlags;
 
-WifiRpc::WifiRpc(const std::shared_ptr<::android::wifi_system::InterfaceTool> iface_tool,
-           const std::shared_ptr<legacy_hal::WifiLegacyHalFactory> legacy_hal_factory,
-           const std::shared_ptr<mode_controller::WifiModeController> mode_controller,
-           const std::shared_ptr<feature_flags::WifiFeatureFlags> feature_flags)
-    : iface_tool_(iface_tool),
-      legacy_hal_factory_(legacy_hal_factory),
-      mode_controller_(mode_controller),
-      feature_flags_(feature_flags){
+WifiRpc::WifiRpc():feature_flags_(std::make_shared<WifiFeatureFlags>()){
 	      wifiRpc(this);
 }
 
@@ -156,18 +151,13 @@ ndk::ScopedAStatus WifiRpc::startInternal() {
 
         // Create the chip instance once the HAL is started.
         int32_t chipId = kPrimaryChipId;
-		legacy_hals_ = legacy_hal_factory_->getHals();
-		
-        for (auto& hal : legacy_hals_) {
-            chips_.push_back(
-                    WifiChipRpc::create(chipId, chipId == kPrimaryChipId, hal, mode_controller_,
-                                     std::make_shared<iface_util::WifiIfaceUtil>(iface_tool_, hal),
-                                     feature_flags_, on_subsystem_restart_callback, false));
-            chipId++;
-			
-        }
-        
-        for (const auto& callback : event_cb_handler_.getCallbacks()) {
+
+        // Here suppose legacy_hals_ has only one instance, so only chip will be created.
+        chips_.push_back(
+                WifiChipRpc::create(chipId, chipId == kPrimaryChipId, feature_flags_, on_subsystem_restart_callback, false));
+        chipId++;
+
+	for (const auto& callback : event_cb_handler_.getCallbacks()) {
             if (!callback->onStart().isOk()) {
                 LOG(ERROR) << "Failed to invoke onStart callback";
             };
@@ -272,14 +262,9 @@ int32_t WifiRpc::getChipIdFromWifiChip(std::shared_ptr<WifiChipRpc>& chip) {
 }  // namespace aidl
 
 
-std::shared_ptr<BnWifi> createWifiRpc(
-                const std::shared_ptr<::android::wifi_system::InterfaceTool> iface_tool,
-                const std::shared_ptr<legacy_hal::WifiLegacyHalFactory> legacy_hal_factory,
-                const std::shared_ptr<mode_controller::WifiModeController> mode_controller,
-                const std::shared_ptr<feature_flags::WifiFeatureFlags> feature_flags) {
+std::shared_ptr<BnWifi> createWifiRpc() {
 
-		return ndk::SharedRefBase::make<aidl::android::hardware::wifi::WifiRpc>(
-		                  iface_tool, legacy_hal_factory, mode_controller, feature_flags);
+		return ndk::SharedRefBase::make<aidl::android::hardware::wifi::WifiRpc>();
 
 }
 

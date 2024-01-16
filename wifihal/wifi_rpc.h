@@ -14,7 +14,7 @@
  * limitations under the License.
  *
  * Changes from Qualcomm Innovation Center are provided under the following license:
- * Copyright (c) 2023 Qualcomm Innovation Center, Inc. All rights reserved.
+ * Copyright (c) 2023-2024 Qualcomm Innovation Center, Inc. All rights reserved.
  * SPDX-License-Identifier: BSD-3-Clause-Clear
  */
 
@@ -47,10 +47,7 @@ namespace wifi {
  */
 class WifiRpc : public BnWifi {
   public:
-    WifiRpc(const std::shared_ptr<::android::wifi_system::InterfaceTool> iface_tool,
-         const std::shared_ptr<legacy_hal::WifiLegacyHalFactory> legacy_hal_factory,
-         const std::shared_ptr<mode_controller::WifiModeController> mode_controller,
-         const std::shared_ptr<feature_flags::WifiFeatureFlags> feature_flags);
+    WifiRpc();
 
     ~WifiRpc();
 
@@ -67,11 +64,7 @@ class WifiRpc : public BnWifi {
                                std::shared_ptr<IWifiChip>* _aidl_return) override;
     binder_status_t dump(int fd, const char** args, uint32_t numArgs) override;
 
-    static std::shared_ptr<BnWifi> createWifiRpc(
-                const std::shared_ptr<::android::wifi_system::InterfaceTool> iface_tool,
-                const std::shared_ptr<legacy_hal::WifiLegacyHalFactory> legacy_hal_factory,
-                const std::shared_ptr<mode_controller::WifiModeController> mode_controller,
-                const std::shared_ptr<feature_flags::WifiFeatureFlags> feature_flags);
+    static std::shared_ptr<BnWifi> createWifiRpc();
 
     //SubsystemRestart callback will be invoked out side of this class				
     std::set<std::shared_ptr<IWifiEventCallback>> getEventCallbacks();
@@ -95,12 +88,6 @@ class WifiRpc : public BnWifi {
     ndk::ScopedAStatus wifiRpcStop();
     int32_t getChipIdFromWifiChip(std::shared_ptr<WifiChipRpc>& chip);
 
-    // Instance is created in this root level |IWifi| AIDL interface object
-    // and shared with all the child AIDL interface objects.
-    std::shared_ptr<::android::wifi_system::InterfaceTool> iface_tool_;
-    std::shared_ptr<legacy_hal::WifiLegacyHalFactory> legacy_hal_factory_;
-    std::shared_ptr<mode_controller::WifiModeController> mode_controller_;
-    std::vector<std::shared_ptr<legacy_hal::WifiLegacyHal>> legacy_hals_;
     std::shared_ptr<feature_flags::WifiFeatureFlags> feature_flags_;
     // run_states maintained in remote side
 	//RunState run_state_;

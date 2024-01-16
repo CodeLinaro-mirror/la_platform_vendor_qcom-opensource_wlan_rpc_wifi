@@ -14,7 +14,7 @@
  * limitations under the License.
  *
  * Changes from Qualcomm Innovation Center are provided under the following license:
- * Copyright (c) 2023 Qualcomm Innovation Center, Inc. All rights reserved.
+ * Copyright (c) 2023-2024 Qualcomm Innovation Center, Inc. All rights reserved.
  * SPDX-License-Identifier: BSD-3-Clause-Clear
  */
 
@@ -367,16 +367,10 @@ using aidl_return_util::validateAndCall;
 using aidl_return_util::validateAndCallWithLock;
 
 WifiChipRpc::WifiChipRpc(int32_t chip_id, bool is_primary,
-                   const std::weak_ptr<legacy_hal::WifiLegacyHal> legacy_hal,
-                   const std::weak_ptr<mode_controller::WifiModeController> mode_controller,
-                   const std::shared_ptr<iface_util::WifiIfaceUtil> iface_util,
                    const std::weak_ptr<feature_flags::WifiFeatureFlags> feature_flags,
                    const std::function<void(const std::string&)>& handler,
                    bool using_dynamic_iface_combination)
     : chip_id_(chip_id),
-      legacy_hal_(legacy_hal),
-      mode_controller_(mode_controller),
-      iface_util_(iface_util),
       is_valid_(true),
       current_mode_id_(feature_flags::chip_mode_ids::kInvalid),
       modes_(feature_flags.lock()->getChipModes(is_primary)),
@@ -387,14 +381,12 @@ WifiChipRpc::WifiChipRpc(int32_t chip_id, bool is_primary,
 }
 
 std::shared_ptr<WifiChipRpc> WifiChipRpc::create(
-        int32_t chip_id, bool is_primary, const std::weak_ptr<legacy_hal::WifiLegacyHal> legacy_hal,
-        const std::weak_ptr<mode_controller::WifiModeController> mode_controller,
-        const std::shared_ptr<iface_util::WifiIfaceUtil> iface_util,
+        int32_t chip_id, bool is_primary,
         const std::weak_ptr<feature_flags::WifiFeatureFlags> feature_flags,
         const std::function<void(const std::string&)>& handler,
         bool using_dynamic_iface_combination) {
     std::shared_ptr<WifiChipRpc> ptr = ndk::SharedRefBase::make<WifiChipRpc>(
-            chip_id, is_primary, legacy_hal, mode_controller, iface_util, feature_flags, handler,
+            chip_id, is_primary, feature_flags, handler,
             using_dynamic_iface_combination);
     std::weak_ptr<WifiChipRpc> weak_ptr_this(ptr);
     ptr->setWeakPtr(weak_ptr_this);
@@ -407,7 +399,6 @@ void WifiChipRpc::invalidate() {
 //    }
     invalidateAndRemoveAllIfaces();
     setActiveWlanIfaceNameProperty(kNoActiveWlanIfaceNamePropertyValue);
-    legacy_hal_.reset();
     event_cb_handler_.invalidate();
     is_valid_ = false;
 }
@@ -870,6 +861,7 @@ std::pair<std::vector<uint8_t>, ndk::ScopedAStatus> WifiChipRpc::requestFirmware
 }
 
 std::shared_ptr<WifiApIface> WifiChipRpc::newWifiApIface(std::string& ifname) {
+#if 0
     std::vector<std::string> ap_instances;
     for (auto const& it : br_ifaces_ap_instances_) {
         if (it.first == ifname) {
@@ -877,7 +869,7 @@ std::shared_ptr<WifiApIface> WifiChipRpc::newWifiApIface(std::string& ifname) {
         }
     }
     std::shared_ptr<WifiApIface> iface =
-            ndk::SharedRefBase::make<WifiApIface>(ifname, ap_instances, legacy_hal_, iface_util_);
+            ndk::SharedRefBase::make<WifiApIface>(ifname);
     ap_ifaces_.push_back(iface);
     for (const auto& callback : event_cb_handler_.getCallbacks()) {
         if (!callback->onIfaceAdded(IfaceType::AP, ifname).isOk()) {
@@ -886,9 +878,12 @@ std::shared_ptr<WifiApIface> WifiChipRpc::newWifiApIface(std::string& ifname) {
     }
     //setActiveWlanIfaceNameProperty(getFirstActiveWlanIfaceName());
     return iface;
+#endif
+    return nullptr;
 }
 
 std::pair<std::shared_ptr<IWifiApIface>, ndk::ScopedAStatus> WifiChipRpc::createApIfaceInternal() {
+#if 0
     if (!canCurrentModeSupportConcurrencyTypeWithCurrentTypes(IfaceConcurrencyType::AP)) {
         return {std::shared_ptr<WifiApIface>(),
                 createWifiStatus(WifiStatusCode::ERROR_NOT_AVAILABLE)};
@@ -929,6 +924,9 @@ std::pair<std::shared_ptr<IWifiApIface>, ndk::ScopedAStatus> WifiChipRpc::create
 
     std::shared_ptr<WifiApIface> iface = newWifiApIface(ifname);
     return {iface, ndk::ScopedAStatus::ok()};
+#endif
+
+    return {nullptr, createWifiStatus(WifiStatusCode::ERROR_NOT_AVAILABLE)};
 }
 
 std::pair<std::shared_ptr<IWifiApIface>, ndk::ScopedAStatus>
@@ -1181,7 +1179,7 @@ std::pair<std::shared_ptr<IWifiStaIface>, ndk::ScopedAStatus> WifiChipRpc::creat
         return {nullptr, createWifiStatus(WifiStatusCode::ERROR_UNKNOWN)};
     }
 
-    std::shared_ptr<WifiStaIfaceRpc> iface = WifiStaIfaceRpc::create(ifname, staInstanceId, legacy_hal_, iface_util_);
+    std::shared_ptr<WifiStaIfaceRpc> iface = WifiStaIfaceRpc::create(ifname, staInstanceId);
     sta_ifaces_.push_back(iface);
 	sta_ifaces_map[iface] = staInstanceId;
 	
@@ -1412,9 +1410,8 @@ ndk::ScopedAStatus WifiChipRpc::setCountryCodeInternal(const std::array<uint8_t,
 
     vector<uint8_t> payload;
     ndk::ScopedAStatus status;
-	vector<uint8_t> code_vector(code.begin(), code.end());
 
-    if (WifiChipSerializeSetCountryCodeReq(code_vector, payload))
+    if (WifiChipSerializeSetCountryCodeReq(code, payload))
         status = SomeipMsgTransportWithReplyStatus(IWIFICHIP_SET_COUNTRY_CODE_REQ , payload);
     else
         status = createWifiStatus(WifiStatusCode::ERROR_UNKNOWN, "Proto message serialize failure");

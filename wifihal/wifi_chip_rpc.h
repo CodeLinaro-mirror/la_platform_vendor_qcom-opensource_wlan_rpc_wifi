@@ -14,7 +14,7 @@
  * limitations under the License.
  *
  * Changes from Qualcomm Innovation Center are provided under the following license:
- * Copyright (c) 2023 Qualcomm Innovation Center, Inc. All rights reserved.
+ * Copyright (c) 2023-2024 Qualcomm Innovation Center, Inc. All rights reserved.
  * SPDX-License-Identifier: BSD-3-Clause-Clear
  */
 
@@ -53,9 +53,6 @@ namespace wifi {
 class WifiChipRpc : public BnWifiChip {
   public:
     WifiChipRpc(int32_t chip_id, bool is_primary,
-             const std::weak_ptr<legacy_hal::WifiLegacyHal> legacy_hal,
-             const std::weak_ptr<mode_controller::WifiModeController> mode_controller,
-             const std::shared_ptr<iface_util::WifiIfaceUtil> iface_util,
              const std::weak_ptr<feature_flags::WifiFeatureFlags> feature_flags,
              const std::function<void(const std::string&)>& subsystemCallbackHandler,
              bool using_dynamic_iface_combination);
@@ -63,9 +60,6 @@ class WifiChipRpc : public BnWifiChip {
     // Factory method - use instead of default constructor.
     static std::shared_ptr<WifiChipRpc> create(
             int32_t chip_id, bool is_primary,
-            const std::weak_ptr<legacy_hal::WifiLegacyHal> legacy_hal,
-            const std::weak_ptr<mode_controller::WifiModeController> mode_controller,
-            const std::shared_ptr<iface_util::WifiIfaceUtil> iface_util,
             const std::weak_ptr<feature_flags::WifiFeatureFlags> feature_flags,
             const std::function<void(const std::string&)>& subsystemCallbackHandler,
             bool using_dynamic_iface_combination);
@@ -272,9 +266,6 @@ class WifiChipRpc : public BnWifiChip {
     void setWeakPtr(std::weak_ptr<WifiChipRpc> ptr);
 
     int32_t chip_id_;
-    std::weak_ptr<legacy_hal::WifiLegacyHal> legacy_hal_;
-    std::weak_ptr<mode_controller::WifiModeController> mode_controller_;
-    std::shared_ptr<iface_util::WifiIfaceUtil> iface_util_;
     std::vector<std::shared_ptr<WifiApIface>> ap_ifaces_;
     std::vector<std::shared_ptr<WifiNanIface>> nan_ifaces_;
     std::vector<std::shared_ptr<WifiP2pIface>> p2p_ifaces_;

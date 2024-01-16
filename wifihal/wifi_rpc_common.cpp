@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2023 Qualcomm Innovation Center, Inc. All rights reserved.
+ * Copyright (c) 2023-2024 Qualcomm Innovation Center, Inc. All rights reserved.
  * SPDX-License-Identifier: BSD-3-Clause-Clear
  */
  
@@ -11,9 +11,6 @@
 
 #include "wifi_rpc_common.h"
 #include "someip_api.h"
-#include "wifi_ind.h"
-#include "wifi_chip_ind.h"
-#include "wifi_sta_iface_ind.h"
 
 #define MAX_SOMEIP_START_TIMEOUT_IN_SEC     60
 
@@ -224,11 +221,9 @@ static void handleWifiStaIfaceEventOnBackgroundScanResults(uint8_t *data, size_t
 static void handleWifiStaIfaceEventOnRssiThresholdBreached(uint8_t *data, size_t length)
 {
 	OnRssiThresholdBreachedIndStaParam param;
-	std::array<uint8_t, 6> bssid_array;
 	int32_t staInstanceId;
 	VectorUint8ToInt32(data, length-4, staInstanceId);
 	if (WifiStaIfaceParseOnRssiThresholdBreachedInd(data, length-4, param)) {
-            Vector2Array(param.currBssid, bssid_array);
 	    auto chips = iwifi_rpc->getChips();
             for (std::shared_ptr<WifiChipRpc> chip : chips) {
                  if (!chip.get()) continue;
@@ -236,7 +231,7 @@ static void handleWifiStaIfaceEventOnRssiThresholdBreached(uint8_t *data, size_t
                  for (std::shared_ptr<WifiStaIfaceRpc> staIface : staIfaces) {
                       if (staIface->getStaInstanceId() == staInstanceId) {  //find the instanceId matched staIface pointer
                           for (const auto& callback : staIface->getEventCallbacks()) {
-                               if (!callback->onRssiThresholdBreached(param.cmdId, bssid_array, param.currRssi).isOk()) {
+                               if (!callback->onRssiThresholdBreached(param.cmdId, param.currBssid, param.currRssi).isOk()) {
                                    ALOGE("Failed to invoke onRssiThresholdBreached callback");
                                }
                           }

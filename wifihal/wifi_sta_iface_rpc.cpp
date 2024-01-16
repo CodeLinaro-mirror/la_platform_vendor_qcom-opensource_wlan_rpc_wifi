@@ -14,7 +14,7 @@
  * limitations under the License.
  *
  * Changes from Qualcomm Innovation Center are provided under the following license:
- * Copyright (c) 2023 Qualcomm Innovation Center, Inc. All rights reserved.
+ * Copyright (c) 2023-2024 Qualcomm Innovation Center, Inc. All rights reserved.
  * SPDX-License-Identifier: BSD-3-Clause-Clear
  */
 
@@ -33,25 +33,21 @@ namespace hardware {
 namespace wifi {
 using aidl_return_util::validateAndCall;
 
-WifiStaIfaceRpc::WifiStaIfaceRpc(const std::string& ifname, const int32_t staInstanceId,
-                           const std::weak_ptr<legacy_hal::WifiLegacyHal> legacy_hal,
-                           const std::weak_ptr<iface_util::WifiIfaceUtil> iface_util)
-    : ifname_(ifname), staInstanceId_(staInstanceId), legacy_hal_(legacy_hal), iface_util_(iface_util), is_valid_(true) {
+WifiStaIfaceRpc::WifiStaIfaceRpc(const std::string& ifname, const int32_t staInstanceId)
+    : ifname_(ifname), staInstanceId_(staInstanceId), is_valid_(true) {
     
 }
 
 std::shared_ptr<WifiStaIfaceRpc> WifiStaIfaceRpc::create(
-        const std::string& ifname, const int32_t staInstanceId, const std::weak_ptr<legacy_hal::WifiLegacyHal> legacy_hal,
-        const std::weak_ptr<iface_util::WifiIfaceUtil> iface_util) {
+        const std::string& ifname, const int32_t staInstanceId) {
     std::shared_ptr<WifiStaIfaceRpc> ptr =
-            ndk::SharedRefBase::make<WifiStaIfaceRpc>(ifname, staInstanceId, legacy_hal, iface_util);
+            ndk::SharedRefBase::make<WifiStaIfaceRpc>(ifname, staInstanceId);
     std::weak_ptr<WifiStaIfaceRpc> weak_ptr_this(ptr);
     ptr->setWeakPtr(weak_ptr_this);
     return ptr;
 }
 
 void WifiStaIfaceRpc::invalidate() {
-    legacy_hal_.reset();
     event_cb_handler_.invalidate();
     is_valid_ = false;
 }
@@ -428,10 +424,6 @@ WifiStaIfaceRpc::getRoamingCapabilitiesInternal() {
 }
 
 ndk::ScopedAStatus WifiStaIfaceRpc::configureRoamingInternal(const StaRoamingConfig& config) {
-    legacy_hal::wifi_roaming_config legacy_config;
-    if (!aidl_struct_util::convertAidlRoamingConfigToLegacy(config, &legacy_config)) {
-        return createWifiStatus(WifiStatusCode::ERROR_INVALID_ARGS);
-    }
 
     vector<uint8_t> payload;
     ndk::ScopedAStatus status;
@@ -479,11 +471,9 @@ ndk::ScopedAStatus WifiStaIfaceRpc::startSendingKeepAlivePacketsInternal(
 
     vector<uint8_t> payload;
     ndk::ScopedAStatus status;
-	vector<uint8_t> src_address_vector(src_address.begin(), src_address.end());
-	vector<uint8_t> dst_address_vector(dst_address.begin(), dst_address.end());
 	
-    if (WifiStaIfaceSerializeStartSendingKeepAlivePacketsReq(cmd_id, ip_packet_data, ether_type, src_address_vector,
-	                                                        dst_address_vector, period_in_ms, payload)) {
+    if (WifiStaIfaceSerializeStartSendingKeepAlivePacketsReq(cmd_id, ip_packet_data, ether_type, src_address,
+	                                                        dst_address, period_in_ms, payload)) {
         Int32ToVectorUint8(staInstanceId_, payload);
         status = SomeipMsgTransportWithReplyStatus(IWIFISTAIFACE_START_SENDING_KEEP_ALIVE_PACKETS_REQ, payload);
     }else
@@ -553,9 +543,8 @@ ndk::ScopedAStatus WifiStaIfaceRpc::setMacAddressInternal(const std::array<uint8
 
     vector<uint8_t> payload;
     ndk::ScopedAStatus status;
-	vector<uint8_t> mac_vector(mac.begin(), mac.end());
 	
-    if (WifiStaIfaceSerializeSetMacAddressReq(mac_vector, payload)) {
+    if (WifiStaIfaceSerializeSetMacAddressReq(mac, payload)) {
 		Int32ToVectorUint8(staInstanceId_, payload);
         status = SomeipMsgTransportWithReplyStatus(IWIFISTAIFACE_SET_MAC_ADDRESS_REQ, payload);
     } else
@@ -569,13 +558,11 @@ std::pair<std::array<uint8_t, 6>, ndk::ScopedAStatus> WifiStaIfaceRpc::getFactor
     vector<uint8_t> payload;
     vector<uint8_t> rsp;
     GetFactoryMacAddressCfmStaParam param;
-	std::array<uint8_t, 6> mac_array;
 	
 	Int32ToVectorUint8(staInstanceId_, payload);
     rsp = SomeipMsgTransportWithReplyMsg(IWIFISTAIFACE_GET_FACTORY_MAC_ADDRESS_REQ, payload);
     if (WifiStaIfaceParseGetFactoryMacAddressCfm(rsp.data(), rsp.size(), param)) {
-        Vector2Array(param.result, mac_array);
-        return {mac_array, WifiParam2NdkStatus(param.status)};
+        return {param.result, WifiParam2NdkStatus(param.status)};
 	}
 
     return {std::array<uint8_t, 6>(), createWifiStatus(WifiStatusCode::ERROR_UNKNOWN)};
