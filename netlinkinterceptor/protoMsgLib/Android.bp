@@ -1,0 +1,34 @@
+
+//
+// libqti_wifi_nlmsgInfo_message.so
+//
+
+cc_library_shared {
+
+    name: "libqti_wifi_nlmsgInfo_message",
+
+    relative_install_path: "hw",
+
+    vendor: true,
+
+    local_include_dirs: [
+       "./",
+    ],
+
+    srcs: [
+        "netlink_msg_info.cpp",
+    ],
+
+    shared_libs: [
+        "libqti_rpc_common_util",
+        "libprotobuf-cpp-lite",
+    ],
+
+    static_libs: [
+        "libqti_wifi_nlmsgInfo_proto"
+    ],
+
+    export_include_dirs: [
+        "./",
+    ],
+}

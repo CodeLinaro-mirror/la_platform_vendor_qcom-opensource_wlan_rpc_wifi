@@ -1,0 +1,17 @@
+/*
+ * Copyright (c) 2024 Qualcomm Innovation Center, Inc. All rights reserved.
+ * SPDX-License-Identifier: BSD-3-Clause-Clear
+ */
+
+syntax = "proto3";
+
+package netlink.msgInfo;
+
+option optimize_for = LITE_RUNTIME;
+
+message NlmsgInfo
+{
+   int32 nlFamily = 1;
+   int32 pid = 2;
+   bytes nlmsg = 3;
+}
