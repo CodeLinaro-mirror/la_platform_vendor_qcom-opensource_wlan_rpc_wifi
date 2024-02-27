@@ -1,0 +1,38 @@
+
+cc_library_shared {
+    name: "libqti_nlinterceptor_rpc_impl",
+    vendor: true,
+    compile_multilib: "first",
+    cpp_std: "experimental",
+    cppflags: [
+        "-Wall",
+    ],
+    local_include_dirs: [
+        "./default/",
+        "./",
+    ],
+    srcs: [
+        "InterceptorRelayRpc.cpp",
+        "NetlinkInterceptorRpc.cpp",
+        "nlinterceptor_someip_manage.cpp",
+        "default/util.cpp",
+    ],
+    shared_libs: [
+        "android.hardware.net.nlinterceptor-V1-ndk",
+        "libbase",
+        "libbinder_ndk",
+        "liblog",
+        "libutils",
+        "libprotobuf-cpp-lite",
+        "libqti_someip_util",
+        "libqti_net_nlinterceptor_message",
+        "libqti_wifi_nlmsgInfo_message",
+    ],
+    static_libs: [
+        "libnlinterceptor",
+        "libnl++",
+    ],
+    export_include_dirs: [
+         "./",
+    ]
+}

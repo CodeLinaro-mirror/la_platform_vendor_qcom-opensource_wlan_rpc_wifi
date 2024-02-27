@@ -1,0 +1,36 @@
+/*
+ * Copyright (c) 2024 Qualcomm Innovation Center, Inc. All rights reserved.
+ * SPDX-License-Identifier: BSD-3-Clause-Clear
+ */
+ 
+#include <unistd.h>
+#include <string>
+#include <array>
+#include <vector>
+#include <queue>
+#include <map>
+
+#include "interceptor_msg.h"
+#include "netlink_msg_info.h"
+#include "nlinterceptor_service_someip_def.h"
+
+#include <libnlinterceptor/libnlinterceptor.h>
+
+using std::string;
+using std::array;
+using std::vector;
+using std::queue;
+using std::map;
+
+using  LibInterceptedSocket = ::android::nlinterceptor::InterceptedSocket;
+
+void nlinterceptorRpcInit();
+
+void nlinterceptorRpcDeinit();
+
+void registerRemoteSocket(int32_t nlFamily, int32_t pid, queue<vector<uint8_t>>* nlmsgFromRemoteQueue);
+
+bool SomeipMsgTransportWithoutReply(uint16_t type, vector<uint8_t>& payload);
+
+vector<uint8_t> SomeipMsgTransportWithReplyMsg(uint16_t type, vector<uint8_t>& payload);
+
