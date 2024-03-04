@@ -108,7 +108,7 @@ static void initRegisterInfo(SomeipRegisterInfo& registerInfo)
     memset(&registerInfo, 0, sizeof(SomeipRegisterInfo));
 
     registerInfo.context.app_name = INTERCEPTOR_CLIENT_APP_NAME;
-    registerInfo.context.service_id = WIFICOND_SERVICE_ID ;
+    registerInfo.context.service_id = WIFI_COND_SERVICE_ID;
     registerInfo.context.service_instance_id = INTERCEPTOR_INSTANCE_ID;
     registerInfo.context.eventgroup_id = INTERCEPTOR_EVENTGROUP_ID;
     registerInfo.context.event_id = s_interceptor_event_id;
@@ -198,7 +198,7 @@ bool SomeipMsgTransportWithoutReply(uint16_t type, vector<uint8_t>& payload)
         print_someip_info(type, payload.data(), payload.size());
     }
 
-    return (someip_send_msg(type, payload.data(), payload.size()));
+    return (someip_send_request(type, payload.data(), payload.size()));
 
 }
 
@@ -210,7 +210,7 @@ vector<uint8_t> SomeipMsgTransportWithReplyMsg(uint16_t type, vector<uint8_t>& p
         print_someip_info(type, payload.data(), payload.size());
     }
 
-    if (someip_send_msg(type, payload.data(), payload.size())) {
+    if (someip_send_request(type, payload.data(), payload.size())) {
 
         //set the time to wait for reply from service side
         std::chrono::steady_clock::time_point elapsed(
