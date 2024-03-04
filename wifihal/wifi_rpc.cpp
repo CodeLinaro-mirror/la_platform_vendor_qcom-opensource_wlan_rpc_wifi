@@ -44,11 +44,11 @@ using aidl_sync_util::acquireGlobalLock;
 using feature_flags::WifiFeatureFlags;
 
 WifiRpc::WifiRpc():feature_flags_(std::make_shared<WifiFeatureFlags>()){
-	      wifiRpc(this);
+    wifiRpc(this);
 }
 
 WifiRpc::~WifiRpc() {
-	wifiRpcDeinit();
+    wifiRpcDeinit();
 }
 
 bool WifiRpc::isValid() {
@@ -118,18 +118,18 @@ ndk::ScopedAStatus WifiRpc::registerEventCallbackInternal(
 
 std::pair<bool, ndk::ScopedAStatus> WifiRpc::isStartedInternal() {
     vector<uint8_t> payload;
-	vector<uint8_t> rsp;
-	IsStartedCfmParam param;
-    rsp = SomeipMsgTransportWithReplyMsg(IWIFI_IS_STARTED_REQ, payload);
+    vector<uint8_t> rsp;
+    IsStartedCfmParam param;
+    rsp = SomeipMsgTransportWithReplyMsg(WIFI_IS_STARTED_REQ, payload);
     if (WifiParseIsStartedCfm(rsp.data(), rsp.size(), param))
-	    return {param.result, WifiParam2NdkStatus(param.status)};
-	
-	return {false, createWifiStatus(WifiStatusCode::ERROR_UNKNOWN)};
-	
+        return {param.result,  WifiParam2NdkStatus(param.status)};
+
+    return {false, createWifiStatus(WifiStatusCode::ERROR_UNKNOWN)};
+
 }
 
 ndk::ScopedAStatus WifiRpc::startInternal() {
-	
+
     ndk::ScopedAStatus wifi_status = wifiRpcStart();
     if (wifi_status.isOk()) {
         // Register the callback for subsystem restart
@@ -157,14 +157,14 @@ ndk::ScopedAStatus WifiRpc::startInternal() {
                 WifiChipRpc::create(chipId, chipId == kPrimaryChipId, feature_flags_, on_subsystem_restart_callback, false));
         chipId++;
 
-	for (const auto& callback : event_cb_handler_.getCallbacks()) {
+        for (const auto& callback : event_cb_handler_.getCallbacks()) {
             if (!callback->onStart().isOk()) {
                 LOG(ERROR) << "Failed to invoke onStart callback";
             };
         }
         LOG(INFO) << "Wifi HAL started";
     } else {
-        for (const auto& callback : event_cb_handler_.getCallbacks()) {
+       for (const auto& callback : event_cb_handler_.getCallbacks()) {
             WifiStatusCode errorCode =
                     static_cast<WifiStatusCode>(wifi_status.getServiceSpecificError());
             if (!callback->onFailure(errorCode).isOk()) {
@@ -181,7 +181,7 @@ ndk::ScopedAStatus WifiRpc::startInternal() {
 ndk::ScopedAStatus WifiRpc::wifiRpcStart()
 {
     vector<uint8_t> payload;
-    return SomeipMsgTransportWithReplyStatus(IWIFI_START_REQ, payload);
+    return SomeipMsgTransportWithReplyStatus(WIFI_START_REQ, payload);
 }
 
 ndk::ScopedAStatus WifiRpc::stopInternal(
@@ -222,7 +222,7 @@ ndk::ScopedAStatus WifiRpc::stopInternal(
 ndk::ScopedAStatus WifiRpc::wifiRpcStop()
 {
     vector<uint8_t> payload = {};
-    return SomeipMsgTransportWithReplyStatus(IWIFI_STOP_REQ, payload);
+    return SomeipMsgTransportWithReplyStatus(WIFI_STOP_REQ, payload);
 }
 
 std::pair<std::vector<int32_t>, ndk::ScopedAStatus> WifiRpc::getChipIdsInternal() {
@@ -264,7 +264,6 @@ int32_t WifiRpc::getChipIdFromWifiChip(std::shared_ptr<WifiChipRpc>& chip) {
 
 std::shared_ptr<BnWifi> createWifiRpc() {
 
-		return ndk::SharedRefBase::make<aidl::android::hardware::wifi::WifiRpc>();
+    return ndk::SharedRefBase::make<aidl::android::hardware::wifi::WifiRpc>();
 
 }
-
