@@ -247,13 +247,13 @@ bool InterceptorRelayRpc::closeSocketRpc() {
 
     vector<uint8_t> payload;
     vector<uint8_t> replyMsg;
-    InterceptorParam param;
+    HalStatusParam param;
     AidlInterceptedSocket socket;
     socket.nlFamily = mRemoteNlFamily;
     socket.portId = mRemoteNlPid;
     if (InterceptorSerializeCloseSocketReq(socket, payload)) {
         replyMsg = SomeipMsgTransportWithReplyMsg(INTERCEPTOR_CLOSE_SOCKET_REQ, payload);
-        if (InterceptorParseInterceptorCfm(replyMsg.data(), replyMsg.size(), param)) {
+        if (NlinterceptorParseHalStatus(replyMsg.data(), replyMsg.size(), param)) {
             if (param.status == 0) {
                 LOG(DEBUG) << "closeSocketRpc: close remote socket whoes pid is : uint32 " << uint32_t(mRemoteNlPid) << " nlFamily is : " << mRemoteNlFamily;
                 return true;
@@ -295,10 +295,10 @@ bool InterceptorRelayRpc::subscribeGroup(uint32_t nlGroup) {
     socket.portId = mRemoteNlPid;
     vector<uint8_t> payload;
     vector<uint8_t> replyMsg;
-    InterceptorParam param;
+    HalStatusParam param;
     if (InterceptorSerializeSubscribeGroupReq(socket, int32_t(nlGroup), payload)) {
         replyMsg = SomeipMsgTransportWithReplyMsg(INTERCEPTOR_SUBSCRIBE_GROUP_REQ, payload);
-	if (InterceptorParseInterceptorCfm(replyMsg.data(), replyMsg.size(), param)) {
+	if (NlinterceptorParseHalStatus(replyMsg.data(), replyMsg.size(), param)) {
             if (param.status == 0)
                 return true;
         }
@@ -313,10 +313,10 @@ bool InterceptorRelayRpc::unsubscribeGroup(uint32_t nlGroup) {
     socket.portId = mRemoteNlPid;
     vector<uint8_t> payload;
     vector<uint8_t> replyMsg;
-    InterceptorParam param;
+    HalStatusParam param;
     if (InterceptorSerializeUnsubscribeGroupReq(socket, int32_t(nlGroup), payload)) {
         replyMsg = SomeipMsgTransportWithReplyMsg(INTERCEPTOR_UNSUBSCRIBE_GROUP_REQ, payload);
-        if (InterceptorParseInterceptorCfm(replyMsg.data(), replyMsg.size(), param)) {
+        if (NlinterceptorParseHalStatus(replyMsg.data(), replyMsg.size(), param)) {
             if (param.status == 0)
                 return true;
         }
