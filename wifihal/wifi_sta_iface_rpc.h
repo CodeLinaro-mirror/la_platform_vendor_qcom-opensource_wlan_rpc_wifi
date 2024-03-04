@@ -50,7 +50,7 @@ class WifiStaIfaceRpc : public BnWifiStaIface {
     bool isValid();
     std::set<std::shared_ptr<IWifiStaIfaceEventCallback>> getEventCallbacks();
     std::string getName();
-	int32_t getStaInstanceId();
+    int32_t getStaInstanceId();
 
     // AIDL methods exposed.
     ndk::ScopedAStatus getName(std::string* _aidl_return) override;
@@ -136,7 +136,7 @@ class WifiStaIfaceRpc : public BnWifiStaIface {
     void setWeakPtr(std::weak_ptr<WifiStaIfaceRpc> ptr);
 
     std::string ifname_;
-	int32_t staInstanceId_;
+    int32_t staInstanceId_;
     std::weak_ptr<WifiStaIfaceRpc> weak_ptr_this_;
     bool is_valid_;
     aidl_callback_util::AidlCallbackHandler<IWifiStaIfaceEventCallback> event_cb_handler_;
