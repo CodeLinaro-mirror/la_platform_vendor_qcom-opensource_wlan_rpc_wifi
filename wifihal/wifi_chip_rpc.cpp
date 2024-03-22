@@ -28,6 +28,7 @@
 #include <net/if.h>
 #include <sys/stat.h>
 #include <sys/sysmacros.h>
+#include <libnetdevice/libnetdevice.h>
 
 #include "aidl_return_util.h"
 #include "aidl_struct_util.h"
@@ -377,7 +378,7 @@ WifiChipRpc::WifiChipRpc(int32_t chip_id, bool is_primary,
       debug_ring_buffer_cb_registered_(false),
       using_dynamic_iface_combination_(using_dynamic_iface_combination),
       subsystemCallbackHandler_(handler) {
-    setActiveWlanIfaceNameProperty(kNoActiveWlanIfaceNamePropertyValue);
+      setActiveWlanIfaceNameProperty(kNoActiveWlanIfaceNamePropertyValue);
 }
 
 std::shared_ptr<WifiChipRpc> WifiChipRpc::create(
@@ -876,7 +877,7 @@ std::shared_ptr<WifiApIface> WifiChipRpc::newWifiApIface(std::string& ifname) {
             LOG(ERROR) << "Failed to invoke onIfaceAdded callback";
         }
     }
-    //setActiveWlanIfaceNameProperty(getFirstActiveWlanIfaceName());
+    setActiveWlanIfaceNameProperty(getFirstActiveWlanIfaceName());
     return iface;
 #endif
     return nullptr;
@@ -1179,6 +1180,13 @@ std::pair<std::shared_ptr<IWifiStaIface>, ndk::ScopedAStatus> WifiChipRpc::creat
         return {nullptr, createWifiStatus(WifiStatusCode::ERROR_UNKNOWN)};
     }
 
+    if (!::android::netdevice::exists(ifname)) {
+        if (!::android::netdevice::add(ifname, "veth")) {
+            LOG(ERROR) << "Failed to create veth interface " << ifname;
+            return {nullptr, createWifiStatus(WifiStatusCode::ERROR_UNKNOWN)};
+        }
+    }
+
     std::shared_ptr<WifiStaIfaceRpc> iface = WifiStaIfaceRpc::create(ifname, staInstanceId);
     sta_ifaces_.push_back(iface);
     sta_ifaces_map[iface] = staInstanceId;
@@ -1226,6 +1234,11 @@ ndk::ScopedAStatus WifiChipRpc::removeStaIfaceInternal(const std::string& ifname
     if (!status.isOk()) {
         LOG(ERROR) << "Failed to remove interface: " << ifname ;
     }
+
+    if (!::android::netdevice::del(ifname)) {
+        LOG(INFO) << "Failed to remove veth interface " << ifname;
+    }
+
     invalidateAndClear(sta_ifaces_, iface);
     sta_ifaces_map.erase(iface);
     for (const auto& callback : event_cb_handler_.getCallbacks()) {
