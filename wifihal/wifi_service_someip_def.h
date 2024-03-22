@@ -5,7 +5,7 @@
 
 #pragma once
 
-#include "wifi_someip_def.h"
+#include "wifi_message_def.h"
 
 #include "someip_common_def.h"
 
