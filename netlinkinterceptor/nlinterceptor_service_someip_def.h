@@ -5,7 +5,7 @@
 
 #pragma once
 
-#include "nlinterceptor_someip_def.h"
+#include "interceptor_message_def.h"
 
 #include "someip_common_def.h"
 
