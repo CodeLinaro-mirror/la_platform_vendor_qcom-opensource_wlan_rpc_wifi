@@ -116,12 +116,13 @@ cc_library_shared {
         "libprotobuf-cpp-lite",
         "libqti_proto_util",
         "libqti_someip_util",
-        "libqti_wifi_service_message_client",
+        "libqti-wifi-message",
+        "libqti_rpc_common_util",
     ],
-	
+
     static_libs: [
-	   "libqti_rpc_common_util",
-       "libqti_wifi_proto",
+        "android.hardware.automotive.can@libnetdevice",
+        "libnl++",
     ],
 
     export_include_dirs: [
