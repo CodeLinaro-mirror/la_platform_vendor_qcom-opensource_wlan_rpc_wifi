@@ -11,6 +11,7 @@
 #include <map>
 
 #include "interceptor_msg.h"
+#include "nlinterceptor_msg_common.h"
 #include "netlink_msg_info.h"
 #include "nlinterceptor_service_someip_def.h"
 

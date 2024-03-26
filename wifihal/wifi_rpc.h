@@ -66,7 +66,7 @@ class WifiRpc : public BnWifi {
 
     static std::shared_ptr<BnWifi> createWifiRpc();
 
-    //SubsystemRestart callback will be invoked out side of this class				
+    //SubsystemRestart callback will be invoked out side of this class
     std::set<std::shared_ptr<IWifiEventCallback>> getEventCallbacks();
 
     std::vector<std::shared_ptr<WifiChipRpc>> getChips();

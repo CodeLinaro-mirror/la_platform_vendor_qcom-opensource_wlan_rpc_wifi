@@ -13,6 +13,7 @@
 #include "wifi_chip_msg.h"
 #include "wifi_sta_iface_msg.h"
 #include "wifi_ap_iface_msg.h"
+#include "wifi_msg_common.h"
 #include "wifi_service_someip_def.h"
 #include "common_util.h"
 
@@ -20,20 +21,7 @@ using std::string;
 using std::vector;
 using aidl::android::hardware::wifi::WifiRpc;
 
-typedef struct {
-int32_t status;
-string  info;
-} StatusParam;
-
-template <typename T>
-ndk::ScopedAStatus WifiParam2NdkStatus(T &param)
-{
-	if (param.status == 0)
-		return ndk::ScopedAStatus::ok();
-
-    return ndk::ScopedAStatus::fromServiceSpecificErrorWithMessage(param.status,
-                                                                   param.info.c_str());
-}
+ndk::ScopedAStatus WifiParam2NdkStatus(HalStatusParam& param);
 
 void wifiRpc(WifiRpc* iwifi);
 
