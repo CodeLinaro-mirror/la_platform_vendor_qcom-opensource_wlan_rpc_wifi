@@ -2,6 +2,7 @@
  * Copyright (c) 2024 Qualcomm Innovation Center, Inc. All rights reserved.
  * SPDX-License-Identifier: BSD-3-Clause-Clear
  */
+#include <android-base/logging.h>
 #include <utils/Log.h>
 #include <thread>
 #include "nlinterceptor_someip_manage.h"
@@ -112,15 +113,18 @@ static void interceptorSomeipDataCallback(uint16_t message_type, uint8_t *data, 
 static void interceptorConnectionAvailableCallback(bool available)
 {
 
-       if (available) {
-               ALOGI("interceptor connection is available.");
-               if (state_ == RpcState::STARTED) {
-                       state_ = RpcState::AVAILABLE;
-               }
-       } else {
-               ALOGI("interceptor connection is unavailable.");
-               /* TODO : handle state : availbale -> unavailable */
+   if (available) {
+       ALOGI("interceptor connection is available.");
+       if (state_ == RpcState::STARTED) {
+           state_ = RpcState::AVAILABLE;
        }
+    } else {
+       ALOGI("interceptor connection is unavailable.");
+       if (state_ == RpcState::AVAILABLE) {
+           state_ = RpcState::STOPPED;
+           LOG(FATAL) << "interceptor connection: available --> unavailable";
+       }
+    }
 
 }
 
@@ -201,7 +205,7 @@ void nlinterceptorRpcDeinit()
 
     someip_deinit();
 
-    state_ == RpcState::STOPPED;
+    state_ = RpcState::STOPPED;
 
     maps.clear();
 	
