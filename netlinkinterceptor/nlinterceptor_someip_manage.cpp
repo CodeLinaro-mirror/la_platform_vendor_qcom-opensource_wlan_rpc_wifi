@@ -177,7 +177,7 @@ static void interceptorSomeIpThreadCreate()
             else
             {
                 /* Fail to start someip in timeout */
-                ALOGE("%s: fail to start someip in %d sec", total_timeout);
+                ALOGE("%s: fail to start someip in %d sec", __func__, total_timeout);
                 break;
             }
         }
