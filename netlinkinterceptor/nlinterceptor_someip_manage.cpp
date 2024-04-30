@@ -248,7 +248,7 @@ bool SomeipMsgTransportWithoutReply(uint16_t type, vector<uint8_t>& payload)
 
 }
 
-vector<uint8_t> SomeipMsgTransportWithReplyMsg(uint16_t type, vector<uint8_t>& payload)
+std::pair<vector<uint8_t>, bool> SomeipMsgTransportWithReplyMsg(uint16_t type, vector<uint8_t>& payload)
 {
 
     if (isEnableVerboseLog) {
@@ -267,12 +267,12 @@ vector<uint8_t> SomeipMsgTransportWithReplyMsg(uint16_t type, vector<uint8_t>& p
 
         if (condition.wait_until(reply_lock, elapsed) == std::cv_status::timeout) {
                ALOGE("timeout occurs while waiting for SOME/IP response message 0x%0x", type);
-               return (vector<uint8_t>());
+               return {vector<uint8_t>(), false};
         }
 
-        return replyMsg;
+        return {replyMsg, true};
     } else {
             ALOGE("send SOME/IP message 0x%x fail", type);
-            return (vector<uint8_t>());
+            return {vector<uint8_t>(), false};
     }
 }

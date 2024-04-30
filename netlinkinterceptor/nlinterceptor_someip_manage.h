@@ -2,13 +2,14 @@
  * Copyright (c) 2024 Qualcomm Innovation Center, Inc. All rights reserved.
  * SPDX-License-Identifier: BSD-3-Clause-Clear
  */
- 
+
 #include <unistd.h>
 #include <string>
 #include <array>
 #include <vector>
 #include <queue>
 #include <map>
+#include <utility>
 
 #include "interceptor_msg.h"
 #include "interceptor_msg_common.h"
@@ -35,5 +36,5 @@ void registerRemoteSocket(int32_t nlFamily, int32_t pid, queue<vector<uint8_t>>*
 
 bool SomeipMsgTransportWithoutReply(uint16_t type, vector<uint8_t>& payload);
 
-vector<uint8_t> SomeipMsgTransportWithReplyMsg(uint16_t type, vector<uint8_t>& payload);
+std::pair<vector<uint8_t>, bool> SomeipMsgTransportWithReplyMsg(uint16_t type, vector<uint8_t>& payload);
 

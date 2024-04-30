@@ -489,7 +489,7 @@ ndk::ScopedAStatus SomeipMsgTransportWithReplyStatus(uint16_t type, vector<uint8
 
 }
 
-vector<uint8_t> SomeipMsgTransportWithReplyMsg(uint16_t type, vector<uint8_t>& payload)
+std::pair<vector<uint8_t>, ndk::ScopedAStatus> SomeipMsgTransportWithReplyMsg(uint16_t type, vector<uint8_t>& payload)
 {
     if (isEnableVerboseLog) {
         ALOGD("Send SOME/IP message");
@@ -510,13 +510,17 @@ vector<uint8_t> SomeipMsgTransportWithReplyMsg(uint16_t type, vector<uint8_t>& p
 
         if (condition.wait_until(reply_lock, elapsed) == std::cv_status::timeout) {
             ALOGE("timeout occurs while waiting for SOME/IP response message 0x%0x", type);
-            return (vector<uint8_t>());
+            replyStatus.status = 9; //ERROR_UNKOWN
+            replyStatus.info = "wait someip response message timeout";
+            return {vector<uint8_t>(), WifiParam2NdkStatus(replyStatus)};
         }
 
-        return replyMsg;
-    } else {
+        return {replyMsg, ndk::ScopedAStatus::ok()};
+    } else{
         ALOGE("send SOME/IP message 0x%x fail", type);
-        return (vector<uint8_t>());
+        replyStatus.status = 9 ;//ERROR_UNKOWN
+        replyStatus.info = "send someip message fail";
+        return {vector<uint8_t>(), WifiParam2NdkStatus(replyStatus)};
     }
 
 }

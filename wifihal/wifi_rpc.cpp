@@ -118,10 +118,9 @@ ndk::ScopedAStatus WifiRpc::registerEventCallbackInternal(
 
 std::pair<bool, ndk::ScopedAStatus> WifiRpc::isStartedInternal() {
     vector<uint8_t> payload;
-    vector<uint8_t> rsp;
     IsStartedCfmParam param;
-    rsp = SomeipMsgTransportWithReplyMsg(WIFI_IS_STARTED_REQ, payload);
-    if (WifiParseIsStartedCfm(rsp.data(), rsp.size(), param))
+    auto rsp = SomeipMsgTransportWithReplyMsg(WIFI_IS_STARTED_REQ, payload);
+    if (rsp.second.isOk() && WifiParseIsStartedCfm(rsp.first.data(), rsp.first.size(), param))
         return {param.result,  WifiParam2NdkStatus(param.status)};
 
     return {false, createWifiStatus(WifiStatusCode::ERROR_UNKNOWN)};
