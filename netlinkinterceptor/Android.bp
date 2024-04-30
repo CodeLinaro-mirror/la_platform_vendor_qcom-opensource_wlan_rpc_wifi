@@ -6,6 +6,7 @@ cc_library_shared {
     cpp_std: "experimental",
     cppflags: [
         "-Wall",
+        "-Werror",
     ],
     local_include_dirs: [
         "./default/",
@@ -25,7 +26,7 @@ cc_library_shared {
         "libutils",
         "libprotobuf-cpp-lite",
         "libqti_someip_util",
-        "libqti_net_nlinterceptor_message",
+        "libqti-net-nlinterceptor-message",
         "libqti_wifi_nlmsgInfo_message",
     ],
     static_libs: [
