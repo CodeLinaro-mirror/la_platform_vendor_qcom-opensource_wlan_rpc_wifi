@@ -344,15 +344,15 @@ static void wifiSomeipDataCallback(uint16_t message_type, uint8_t *data, size_t 
 static void wifiConnectionAvailableCallback(bool available)
 {
     if (available) {
-        ALOGI("wifiHal connection is available.");
+        ALOGI("SOMEIP connection available.");
         if (state_ == RpcState::STARTED) {
             state_ = RpcState::AVAILABLE;
         }
     } else {
-        ALOGI("wifiHal connection is unavailable.");
+        ALOGI("SOMEIP connection unavailable.");
         if (state_ == RpcState::AVAILABLE) {
             state_ = RpcState::STOPPED;
-            LOG(FATAL) << "wifiHal connection: available --> unavailable";
+            LOG(FATAL) << "SOMEIP connection lost";
         }
     }
 }
@@ -372,7 +372,7 @@ static void initRegisterInfo(SomeipRegisterInfo& registerInfo)
     registerInfo.availableCallback = wifiConnectionAvailableCallback;
 }
 
-static bool wifiOpenSomeip()
+static void wifiSomeIPThreadCreate()
 {
     SomeipRegisterInfo registerInfo;
 
@@ -380,40 +380,10 @@ static bool wifiOpenSomeip()
 
     someip_init(&registerInfo);
 
-    return someip_open();
+    someip_open();
 
-}
+    ALOGE("SOMEIP application died");
 
-static void wifiSomeIPThreadCreate()
-{
-    uint32_t timeout_in_sec = 1;
-    uint32_t total_timeout = 0;
-    do
-    {
-        if (wifiOpenSomeip())
-        {
-            /* Succeed to open someip */
-            break;
-        }
-        else
-        {
-            ALOGE("%s: fail to open someip", __func__);
-            /* Start someip every 1 second, until timeout occurs */
-            if (total_timeout < MAX_SOMEIP_START_TIMEOUT_IN_SEC)
-            {
-                sleep(timeout_in_sec);
-                total_timeout += timeout_in_sec;
-            }
-            else
-            {
-                /* Fail to start someip in timeout */
-                ALOGE("%s: fail to start someip in %d sec", __func__, total_timeout);
-                break;
-            }
-        }
-
-    }
-    while (1);
 }
 
 ndk::ScopedAStatus WifiParam2NdkStatus(HalStatusParam& param)

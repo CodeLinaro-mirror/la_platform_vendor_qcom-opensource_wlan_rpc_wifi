@@ -5,6 +5,7 @@
 #include <android-base/logging.h>
 #include <utils/Log.h>
 #include <thread>
+#include <cutils/properties.h>
 #include "nlinterceptor_someip_manage.h"
 #include "someip_api.h"
 
@@ -114,15 +115,17 @@ static void interceptorConnectionAvailableCallback(bool available)
 {
 
    if (available) {
-       ALOGI("interceptor connection is available.");
+       ALOGI("SOMEIP connection available.");
+       property_set("ctl.start", "wificond");
        if (state_ == RpcState::STARTED) {
            state_ = RpcState::AVAILABLE;
        }
     } else {
-       ALOGI("interceptor connection is unavailable.");
+       ALOGI("SOMEIP connection unavailable.");
        if (state_ == RpcState::AVAILABLE) {
            state_ = RpcState::STOPPED;
-           LOG(FATAL) << "interceptor connection: available --> unavailable";
+           property_set("ctl.stop", "wificond");
+           LOG(FATAL) << "stop wificond, SOMEIP connection lost";
        }
     }
 
@@ -143,7 +146,7 @@ static void initRegisterInfo(SomeipRegisterInfo& registerInfo)
     registerInfo.availableCallback = interceptorConnectionAvailableCallback;
 }
 
-static bool interceptorOpenSomeIp()
+static void interceptorSomeIpThreadCreate()
 {
     SomeipRegisterInfo registerInfo;
 
@@ -151,39 +154,9 @@ static bool interceptorOpenSomeIp()
 
     someip_init(&registerInfo);
 
-    return someip_open();
-}
+    someip_open();
 
-static void interceptorSomeIpThreadCreate()
-{
-    uint32_t timeout_in_sec = 1;
-    uint32_t total_timeout = 0;
-    do
-    {
-        if (interceptorOpenSomeIp())
-        {
-            /* Succeed to open someip */
-            break;
-        }
-        else
-        {
-            ALOGE("%s: fail to open someip", __func__);
-            /* Start someip every 1 second, until timeout occurs */
-            if (total_timeout < MAX_SOMEIP_START_TIMEOUT_IN_SEC)
-            {
-                sleep(timeout_in_sec);
-                total_timeout += timeout_in_sec;
-            }
-            else
-            {
-                /* Fail to start someip in timeout */
-                ALOGE("%s: fail to start someip in %d sec", __func__, total_timeout);
-                break;
-            }
-        }
-
-    }
-    while (1);
+    ALOGE("SOMEIP application died");
 }
 
 void nlinterceptorRpcInit()
@@ -208,7 +181,7 @@ void nlinterceptorRpcDeinit()
     state_ = RpcState::STOPPED;
 
     maps.clear();
-	
+
 }
 
 bool isConnectionAvailableOverPolling()
@@ -217,17 +190,17 @@ bool isConnectionAvailableOverPolling()
     uint32_t wait_interval_sec = 1;
     while (total_wait_sec < (MAX_WAIT_CONNECT_AVAILABLE_SEC + 1)) {
         if (state_ == RpcState::AVAILABLE) {
-            ALOGD("Interceptor connection is available after sec %u", total_wait_sec);
+            ALOGD("SOMEIP connection available after sec %u", total_wait_sec);
             return true;
         }
 
-	sleep(wait_interval_sec);
+        sleep(wait_interval_sec);
 
-	total_wait_sec += wait_interval_sec;
+        total_wait_sec += wait_interval_sec;
 
     }
 
-    ALOGE("Interceptor waiting connection is timeout after sec %u", MAX_WAIT_CONNECT_AVAILABLE_SEC);
+    ALOGE("SOMEIP connection timeout after sec %u", MAX_WAIT_CONNECT_AVAILABLE_SEC);
     return false;
 }
 
