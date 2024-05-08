@@ -16,7 +16,7 @@
 soong_config_module_type {
     name: "wifi_hal_rpc_cc_defaults",
     module_type: "cc_defaults",
-    config_namespace: "wifi_rpc",
+    config_namespace: "wifi",
     bool_variables: [
         "hidl_feature_aware", // WIFI_HIDL_FEATURE_AWARE
         "hidl_feature_dual_interface", // WIFI_HIDL_FEATURE_DUAL_INTERFACE
@@ -24,12 +24,14 @@ soong_config_module_type {
         "hidl_feature_disable_ap_mac_randomization", // WIFI_HIDL_FEATURE_DISABLE_AP_MAC_RANDOMIZATION
         "avoid_iface_reset_mac_change", // WIFI_AVOID_IFACE_RESET_MAC_CHANGE
         "wifi_skip_state_toggle_off_on_for_nan", // WIFI_SKIP_STATE_TOGGLE_OFF_ON_FOR_NAN
+        "wifi_enable_someip", //TARGET_FWK_SUPPORTS_FULL_VALUEADDS is true, TARGET_BOARD_TYPE=auto
     ],
     value_variables: [
         "hal_interface_combinations", // WIFI_HAL_INTERFACE_COMBINATIONS
     ],
     properties: [
         "cppflags",
+        "shared_libs",
     ],
 }
 
@@ -56,6 +58,9 @@ wifi_hal_rpc_cc_defaults {
         },
         hal_interface_combinations: {
             cppflags: ["-DWIFI_HAL_INTERFACE_COMBINATIONS=%s"],
+        },
+        wifi_enable_someip: {
+            shared_libs: ["libqti-wifi-message"],
         },
     },
 }
@@ -116,7 +121,6 @@ cc_library_shared {
         "libprotobuf-cpp-lite",
         "libqti_proto_util",
         "libqti_someip_util",
-        "libqti-wifi-message",
         "libqti_rpc_common_util",
     ],
 
