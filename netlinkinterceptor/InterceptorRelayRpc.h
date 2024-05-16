@@ -30,6 +30,23 @@
 
 namespace android::nlinterceptor {
 
+class SomeipPayloadQueue {
+  public:
+    SomeipPayloadQueue() {};
+    ~SomeipPayloadQueue() {};
+
+    std::unique_lock<std::recursive_mutex> acquireLock();
+
+    void push(std::vector<uint8_t>);
+    void pop();
+    std::vector<uint8_t> front();
+    bool empty();
+
+  private:
+    std::recursive_mutex mutex_;
+    std::queue<std::vector<uint8_t>> queue_;
+};
+
 class InterceptorRelayRpc {
    public:
     /**
@@ -89,7 +106,7 @@ class InterceptorRelayRpc {
     /**
      * queue saved nlmsg from remote side, it's used in mMsgFromRemoteToLocalThread.
      */
-    std::queue<std::vector<uint8_t>>  nlmsgFromRemoteQueue;
+    std::shared_ptr<SomeipPayloadQueue> nlmsgFromRemoteQueue;
 
     /**
      * If set to true, the relay thread should be running. Setting this to false
@@ -108,8 +125,13 @@ class InterceptorRelayRpc {
     void msgFromLocalToRemote();
 
     /**
+     * handle netlink message and forward to local client(wificond)
+     */
+    void handleNlmsgFromRemote(std::vector<uint8_t>& payload);
+
+    /**
      * Reads incoming Netlink messages destined for mNlSocket from remote target
-     * then forward to local client(wificond)
+     * then forward to local client(wificond) via API handleNlmsgFromRemote()
      */
     void msgFromRemoteToLocal();
 

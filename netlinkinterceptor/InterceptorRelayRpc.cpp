@@ -43,12 +43,39 @@ using AidlInterceptedSocket =
         ::aidl::android::hardware::net::nlinterceptor::InterceptedSocket;
 
 
+std::unique_lock<std::recursive_mutex> SomeipPayloadQueue::acquireLock() {
+    return std::unique_lock<std::recursive_mutex>{mutex_};
+}
+
+void SomeipPayloadQueue::push(std::vector<uint8_t> data) {
+    acquireLock();
+    queue_.push(data);
+}
+
+void SomeipPayloadQueue::pop() {
+    acquireLock();
+    queue_.pop();
+}
+
+std::vector<uint8_t> SomeipPayloadQueue::front() {
+    acquireLock();
+    return queue_.front();
+}
+
+bool SomeipPayloadQueue::empty() {
+    acquireLock();
+    return queue_.empty();
+}
+
+
 InterceptorRelayRpc::InterceptorRelayRpc(uint32_t nlFamily, uint32_t clientNlPid,
                                    const std::string& clientName)
     : mClientName(clientName),
       mNlSocket(std::make_optional<nl::Socket>(nlFamily, 0, 0)),
       mClientNlPid(clientNlPid),
-      mNlFamily(nlFamily) {}
+      mNlFamily(nlFamily) {
+      nlmsgFromRemoteQueue = std::make_shared<SomeipPayloadQueue>();
+}
 
 InterceptorRelayRpc::~InterceptorRelayRpc() {
     mRunning = false;
@@ -57,9 +84,6 @@ InterceptorRelayRpc::~InterceptorRelayRpc() {
 
     if (mMsgFromRemoteToLocalThread.joinable())
         mMsgFromRemoteToLocalThread.join();
-
-    if (InterceptorRelayRpc::closeSocketRpc())
-        LOG(ERROR) << "remote netlink socket close failed";
 
 }
 
@@ -133,8 +157,7 @@ void InterceptorRelayRpc::msgFromLocalToRemote() {
 
         if constexpr (kSuperVerbose) {
             LOG(VERBOSE) << "[nlmsg] wificond --> remote";
-            LOG(VERBOSE) << "[" << mClientName
-                         << "] nlMsg: " << nl::toString(msg, NETLINK_GENERIC, true);
+            LOG(VERBOSE) << "nlmsg content: " << nl::toString(msg, NETLINK_GENERIC, true);
         }
 
         if (!InterceptorRelayRpc::nlmsg2ProtoAndSend(msg))
@@ -186,38 +209,49 @@ static void updateTSF(nl::MessageMutator& msg) {
 
 }
 
+void  InterceptorRelayRpc::handleNlmsgFromRemote(std::vector<uint8_t>& payload) {
+
+    auto length = payload.size();
+    if (length <= 0 || length % 4 != 0 || length > 65536) {
+         LOG(ERROR) << "msgFromRemoteToLocal: msg invalid length  " << length;
+         return;
+      }
+
+     // Need to modify BSS TSF attr with local time
+      // the time after kernel boot up in remote is different with local one.
+      // Framework will compare the BSS TSF in attr with local Clock.getElapsedSinceBootNanos()
+      // if BSS TSF in attr is smaller than Clock.getElapsedSinceBootNanos(),
+      // scan results will be filtered out.
+      nl::MessageMutator nlmsgsPtr(reinterpret_cast<nlmsghdr*>(payload.data()), length);
+      for (auto nlmsg : nlmsgsPtr) {
+           updateTSF(nlmsg);
+      }
+
+     nl::Buffer<nlmsghdr> msg(reinterpret_cast<nlmsghdr*>(payload.data()), length);
+
+     if constexpr (kSuperVerbose) {
+          LOG(VERBOSE) << "[nlmsg]remote --> wificond, length: " << length;
+          LOG(VERBOSE) << "nlmsg content: " << nl::toString(msg, NETLINK_GENERIC);
+      }
+
+     if (!mNlSocket->send(msg, mClientNlPid)) {
+          LOG(ERROR) << "failed to send message to client !";
+          mRunning = false;
+          return;
+      }
+}
+
 void InterceptorRelayRpc::msgFromRemoteToLocal() {
     while (mRunning) {
-        while(!nlmsgFromRemoteQueue.empty()) { 
-            auto nlmsgVector = nlmsgFromRemoteQueue.front();
-            nlmsgFromRemoteQueue.pop();
-            if (nlmsgVector.size() <= 0 || nlmsgVector.size() % 4 != 0) {
-                LOG(ERROR) << "msgFromRemoteToLocal: msg invalid length  " << nlmsgVector.size();
-                continue;
-             }
+        auto lock = nlmsgFromRemoteQueue->acquireLock();
+        while(!nlmsgFromRemoteQueue->empty()) {
+	    auto payload = nlmsgFromRemoteQueue->front();
+	    nlmsgFromRemoteQueue->pop();
+            lock.unlock();
 
-             // Need to modify BSS TSF attr with local time
-             // the time after kernel boot up in remote is different with local one.
-             // Framework will compare the BSS TSF in attr with local Clock.getElapsedSinceBootNanos()
-             // if BSS TSF in attr is smaller than Clock.getElapsedSinceBootNanos(),
-	     // scan results will be filtered out.
-             nl::MessageMutator nlmsgsPtr(reinterpret_cast<nlmsghdr*>(nlmsgVector.data()), nlmsgVector.size());
-             for (auto nlmsg : nlmsgsPtr) {
-	          updateTSF(nlmsg);
-             }
+            handleNlmsgFromRemote(payload);
 
-             nl::Buffer<nlmsghdr> msg(reinterpret_cast<nlmsghdr*>(nlmsgVector.data()), nlmsgVector.size());
-
-             if constexpr (kSuperVerbose) {
-                 LOG(VERBOSE) << "[nlmsg] remote --> wificond";
-                 LOG(VERBOSE) << "[remote socket] nlMsg: " << nl::toString(msg, NETLINK_GENERIC);
-             }
-
-             if (!mNlSocket->send(msg, mClientNlPid)) {
-                 LOG(ERROR) << "failed to send message to client !";
-                 mRunning = false;
-                 return;
-             }
+            lock.lock();
         }
     }
 }
@@ -279,7 +313,7 @@ bool InterceptorRelayRpc::start() {
     }
 
     mRunning = true;
-    registerRemoteSocket(mRemoteNlFamily, mRemoteNlPid, &nlmsgFromRemoteQueue);
+    registerRemoteSocket(mRemoteNlFamily, mRemoteNlPid, nlmsgFromRemoteQueue);
     mMsgFromLocalToRemoteThread = std::thread(&InterceptorRelayRpc::msgFromLocalToRemote, this);
     mMsgFromRemoteToLocalThread = std::thread(&InterceptorRelayRpc::msgFromRemoteToLocal, this);
 

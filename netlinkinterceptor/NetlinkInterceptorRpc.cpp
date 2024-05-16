@@ -52,10 +52,6 @@ ndk::ScopedAStatus NetlinkInterceptorRpc::createSocket(
     auto clientNlPid = static_cast<uint32_t>(clientNlPidAidl);
     uint32_t interceptorNlPid = 0;
 
-    LOG(DEBUG) << "NetlinkInterceptorRpc::createSocket: nlFamilyAidl = " << nlFamily
-	           << ", " << "clientNlPidAidl = " << clientNlPid
-                   << ", " << "clientName = " << clientName;
-
     std::unique_ptr<InterceptorRelayRpc> interceptor =
         std::make_unique<InterceptorRelayRpc>(nlFamily, clientNlPid, clientName);
 
@@ -77,6 +73,12 @@ ndk::ScopedAStatus NetlinkInterceptorRpc::createSocket(
         LOG(ERROR) << "SOME/IP connection unavailable";
         return ndk::ScopedAStatus(AStatus_fromStatus(::android::UNKNOWN_ERROR));
     }
+
+    LOG(DEBUG) << "NetlinkInterceptorRpc::createSocket: nlFamilyAidl = " << nlFamily
+                   << ", " << "clientNlPidAidl = " << clientNlPid
+                   << ", " << "clientName = " << clientName
+                   << ", " << "interceptorNlPid = " << interceptorNlPid;
+
     if (!interceptor->CreateSocketRpc()) {
         LOG(ERROR) << "Failed to create a Netlink socket in remote side";
         return ndk::ScopedAStatus(AStatus_fromStatus(::android::UNKNOWN_ERROR));

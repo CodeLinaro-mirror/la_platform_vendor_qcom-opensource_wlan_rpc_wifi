@@ -32,7 +32,7 @@ enum class RpcState {STOPPED, STARTED, AVAILABLE};
 RpcState state_ = RpcState::STOPPED;
 
 //map remote netlink socket pid to its nlmsg recevie queue
-static map<LibInterceptedSocket, queue<vector<uint8_t>>*> maps;
+static map<LibInterceptedSocket, std::shared_ptr<SomeipPayloadQueue>> maps;
 
 static vector<uint8_t>  array2vector(uint8_t* data, size_t length)
 {
@@ -58,12 +58,12 @@ static void handleExtractAsyncMessage(uint8_t *data, size_t length)
         if (socketIt != maps.end()) {
             auto& nlmsgQueue = socketIt->second;
             nlmsgQueue->push(msgInfo.nlmsg);
-        } else { 
-            ALOGE("%s: not found msg queue for nlSocket(nlfamily： %d, pid: %d)", 
-                  __func__, msgInfo.nlFamily, msgInfo.pid);
+        } else {
+            ALOGE("%s: not found msg queue for nlSocket(nlfamily： %u, pid: %u)",
+                  __func__, uint32_t(msgInfo.nlFamily), uint32_t(msgInfo.pid));
         }
     }
-		
+
 }
 
 static void  print_someip_info(uint16_t methodID,  uint8_t* data,  size_t length)
@@ -71,7 +71,7 @@ static void  print_someip_info(uint16_t methodID,  uint8_t* data,  size_t length
     ALOGD("%s: SOME/IP message methodID: 0x%0x, payload length: %d", __func__, methodID, length);
 }
 
-static uint16_t s_interceptor_event_id[INTERCEPTOR_EVENT_COUNT] = 
+static uint16_t s_interceptor_event_id[INTERCEPTOR_EVENT_COUNT] =
                                { INTERCEPTOR_ON_RECEIVE_RESPONSE_IND, INTERCEPTOR_ON_RECEIVE_SUBCRIBLE_IND };
 
 static void interceptorSomeipDataCallback(uint16_t message_type, uint8_t *data, size_t length)
@@ -204,9 +204,14 @@ bool isConnectionAvailableOverPolling()
     return false;
 }
 
-void registerRemoteSocket(int32_t nlFamily, int32_t pid, queue<vector<uint8_t>>* nlmsgFromRemoteQueue)
+void registerRemoteSocket(int32_t nlFamily, int32_t pid, std::shared_ptr<SomeipPayloadQueue> nlmsgFromRemoteQueue)
 {
-    maps.emplace(LibInterceptedSocket(nlFamily, pid), nlmsgFromRemoteQueue);
+    //if key of maps is the same, overwrite the value stored in map.
+    //remote side will not create socket after already creating two sockets.
+    //that means local side will always maintain two remote pid and two queues.
+    //once wificond restarts, need to overwrite the nlmsgFromRemoteQueue stored in maps
+    //since LibInterceptedSocket(nlFamily, pid) is the same.
+    maps[LibInterceptedSocket(nlFamily, pid)] = nlmsgFromRemoteQueue;
 }
 
 bool SomeipMsgTransportWithoutReply(uint16_t type, vector<uint8_t>& payload)
