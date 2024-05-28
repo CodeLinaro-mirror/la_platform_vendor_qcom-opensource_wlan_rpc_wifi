@@ -90,7 +90,6 @@ cc_library_shared {
         "src/aidl_struct_util.cpp",
         "src/aidl_sync_util.cpp",
         "src/ringbuffer.cpp",
-        "src/wifi_ap_iface.cpp",
         "src/wifi_feature_flags.cpp",
         "src/wifi_iface_util.cpp",
         "src/wifi_legacy_hal.cpp",
@@ -104,6 +103,7 @@ cc_library_shared {
         "wifi_rpc.cpp",
         "wifi_chip_rpc.cpp",
         "wifi_rpc_common.cpp",
+        "wifi_ap_iface_rpc.cpp",
         "wifi_sta_iface_rpc.cpp"
     ],
 

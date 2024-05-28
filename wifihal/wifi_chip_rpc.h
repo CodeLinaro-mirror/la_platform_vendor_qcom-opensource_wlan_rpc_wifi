@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  *
- * Changes from Qualcomm Innovation Center are provided under the following license:
+ * Changes from Qualcomm Innovation Center, Inc. are provided under the following license:
  * Copyright (c) 2023-2024 Qualcomm Innovation Center, Inc. All rights reserved.
  * SPDX-License-Identifier: BSD-3-Clause-Clear
  */
@@ -31,7 +31,7 @@
 
 #include "aidl_callback_util.h"
 #include "ringbuffer.h"
-#include "wifi_ap_iface.h"
+#include "wifi_ap_iface_rpc.h"
 #include "wifi_feature_flags.h"
 #include "wifi_legacy_hal.h"
 #include "wifi_mode_controller.h"
@@ -172,7 +172,7 @@ class WifiChipRpc : public BnWifiChip {
     std::pair<IWifiChip::ChipDebugInfo, ndk::ScopedAStatus> requestChipDebugInfoInternal();
     std::pair<std::vector<uint8_t>, ndk::ScopedAStatus> requestDriverDebugDumpInternal();
     std::pair<std::vector<uint8_t>, ndk::ScopedAStatus> requestFirmwareDebugDumpInternal();
-    std::shared_ptr<WifiApIface> newWifiApIface(std::string& ifname);
+    std::shared_ptr<WifiApIfaceRpc> newWifiApIface(std::string& ifname, int32_t apInstanceId);
     ndk::ScopedAStatus createVirtualApInterface(const std::string& apVirtIf);
     std::pair<std::shared_ptr<IWifiApIface>, ndk::ScopedAStatus> createApIfaceInternal();
     std::pair<std::shared_ptr<IWifiApIface>, ndk::ScopedAStatus> createBridgedApIfaceInternal();
@@ -266,7 +266,8 @@ class WifiChipRpc : public BnWifiChip {
     void setWeakPtr(std::weak_ptr<WifiChipRpc> ptr);
 
     int32_t chip_id_;
-    std::vector<std::shared_ptr<WifiApIface>> ap_ifaces_;
+    std::vector<std::shared_ptr<WifiApIfaceRpc>> ap_ifaces_;
+    std::map<std::shared_ptr<WifiApIfaceRpc>, int32_t> ap_ifaces_map;
     std::vector<std::shared_ptr<WifiNanIface>> nan_ifaces_;
     std::vector<std::shared_ptr<WifiP2pIface>> p2p_ifaces_;
     std::vector<std::shared_ptr<WifiStaIfaceRpc>> sta_ifaces_;
