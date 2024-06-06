@@ -866,6 +866,14 @@ std::shared_ptr<WifiApIfaceRpc> WifiChipRpc::newWifiApIface(std::string& ifname,
             ap_instances = it.second;
         }
     }
+
+    if (!::android::netdevice::exists(ifname)) {
+        if (!::android::netdevice::add(ifname, "veth")) {
+            LOG(ERROR) << "Failed to create veth interface " << ifname;
+	    return nullptr;
+        }
+    }
+
     std::shared_ptr<WifiApIfaceRpc> iface =
         ndk::SharedRefBase::make<WifiApIfaceRpc>(ifname, ap_instances, apInstanceId);
     ap_ifaces_.push_back(iface);
@@ -955,6 +963,16 @@ WifiChipRpc::createBridgedApIfaceInternal() {
         LOG(ERROR) << "Fail to allocate two instances";
         return {nullptr, createWifiStatus(WifiStatusCode::ERROR_NOT_AVAILABLE)};
     }
+
+    for (auto const& instance : ap_instances) {
+        if (!::android::netdevice::exists(instance)) {
+            if (!::android::netdevice::add(instance, "veth")) {
+                LOG(ERROR) << "Failed to create veth interface " << instance;
+                return {nullptr, createWifiStatus(WifiStatusCode::ERROR_UNKNOWN)};
+            }
+        }
+    }
+
     std::string br_ifname = kApBridgeIfacePrefix + ap_instances[0];
     br_ifaces_ap_instances_[br_ifname] = ap_instances;
     std::shared_ptr<WifiApIfaceRpc> iface = newWifiApIface(br_ifname, apInstanceId);
@@ -994,6 +1012,10 @@ ndk::ScopedAStatus WifiChipRpc::removeApIfaceInternal(const std::string& ifname)
         status = SomeipMsgTransportWithReplyStatus(WIFI_CHIP_REMOVE_AP_IFACE_REQ, payload);
         if (!status.isOk())
             LOG(ERROR) << "Failed to remove AP interface " << ifname;
+
+        if (!::android::netdevice::del(ifname))
+            LOG(INFO) << "Failed to remove veth interface " << ifname;
+
         invalidateAndClear(ap_ifaces_, iface);
         ap_ifaces_map.erase(iface);
         for (const auto& callback : event_cb_handler_.getCallbacks()) {
@@ -1026,6 +1048,9 @@ ndk::ScopedAStatus WifiChipRpc::removeIfaceInstanceFromBridgedApIfaceInternal(
     if (!status.isOk()) {
         LOG(ERROR) << "Failed to remove interface: " << ifInstanceName << " from " << ifname;
     }
+
+    if (!::android::netdevice::del(ifInstanceName))
+        LOG(INFO) << "Failed to remove veth interface " << ifInstanceName;
 
     for (auto const& it : br_ifaces_ap_instances_) {
         if (it.first == ifname) {
