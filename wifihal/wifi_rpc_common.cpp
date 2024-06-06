@@ -2,7 +2,7 @@
  * Copyright (c) 2023-2024 Qualcomm Innovation Center, Inc. All rights reserved.
  * SPDX-License-Identifier: BSD-3-Clause-Clear
  */
-
+#include <android-base/logging.h>
 #include <utils/Log.h>
 #include <stdio.h>
 #include <string.h>
@@ -11,10 +11,17 @@
 
 #include "wifi_rpc_common.h"
 #include "someip_api.h"
+#include "wifi_api.h"
 
 #define MAX_SOMEIP_START_TIMEOUT_IN_SEC     60
 
 #define WAIT_REPLY_TIMEOUT_MICROSECOND      500
+#define WAIT_REPLY_TIMEOUT_MS_FOR_TP_MSG    2000
+
+#define SOMEIP_TP_MSG_TYPE(type) \
+    ((type) == WIFI_STA_IFACE_GET_DEBUG_RX_PACKET_FATES_REQ || \
+     (type) == WIFI_STA_IFACE_GET_DEBUG_TX_PACKET_FATES_REQ || \
+     (type) == WIFI_STA_IFACE_GET_LINK_LAYER_STATS_REQ)
 
 static std::mutex mutex;
 
@@ -29,6 +36,10 @@ static std::shared_ptr<std::thread> someip_client_thread_t;
 static WifiRpc* iwifi_rpc;
 
 static bool isEnableVerboseLog = false;
+
+enum class RpcState {STOPPED, STARTED, AVAILABLE};
+
+RpcState state_ = RpcState::STOPPED;
 
 #define REGISTER_WIFI_EVENT_COUNT 6
 
@@ -281,6 +292,8 @@ static void wifiSomeipDataCallback(uint16_t message_type, uint8_t *data, size_t 
         case WIFI_STA_IFACE_GET_LINK_LAYER_STATS_REQ:
         case WIFI_STA_IFACE_GET_ROAMING_CAPABILITIES_REQ:
         case WIFI_STA_IFACE_GET_FACTORY_MAC_ADDRESS_REQ:
+        case WIFI_STA_IFACE_GET_DEBUG_TX_PACKET_FATES_REQ:
+        case WIFI_STA_IFACE_GET_DEBUG_RX_PACKET_FATES_REQ:
         {
              handleExtractMessage(data, length);
              break;
@@ -297,8 +310,6 @@ static void wifiSomeipDataCallback(uint16_t message_type, uint8_t *data, size_t 
         case WIFI_STA_IFACE_START_SENDING_KEEP_ALIVE_PACKETS_REQ:
         case WIFI_STA_IFACE_STOP_SENDING_KEEP_ALIVE_PACKETS_REQ:
         case WIFI_STA_IFACE_START_DEBUG_PACKET_FATE_MONITORING_REQ:
-        case WIFI_STA_IFACE_GET_DEBUG_TX_PACKET_FATES_REQ:
-        case WIFI_STA_IFACE_GET_DEBUG_RX_PACKET_FATES_REQ:
         case WIFI_STA_IFACE_SET_MAC_ADDRESS_REQ:
         case WIFI_STA_IFACE_SET_SCAN_MODE_REQ:
         case WIFI_STA_IFACE_SET_DTIM_MULTIPLIER_REQ:
@@ -330,6 +341,22 @@ static void wifiSomeipDataCallback(uint16_t message_type, uint8_t *data, size_t 
 
 }
 
+static void wifiConnectionAvailableCallback(bool available)
+{
+    if (available) {
+        ALOGI("wifiHal connection is available.");
+        if (state_ == RpcState::STARTED) {
+            state_ = RpcState::AVAILABLE;
+        }
+    } else {
+        ALOGI("wifiHal connection is unavailable.");
+        if (state_ == RpcState::AVAILABLE) {
+            state_ = RpcState::STOPPED;
+            LOG(FATAL) << "wifiHal connection: available --> unavailable";
+        }
+    }
+}
+
 static void initRegisterInfo(SomeipRegisterInfo& registerInfo)
 {
     memset(&registerInfo, 0, sizeof(SomeipRegisterInfo));
@@ -342,6 +369,7 @@ static void initRegisterInfo(SomeipRegisterInfo& registerInfo)
     registerInfo.context.event_id_number = REGISTER_WIFI_EVENT_COUNT;
 
     registerInfo.dataCallback = wifiSomeipDataCallback;
+    registerInfo.availableCallback = wifiConnectionAvailableCallback;
 }
 
 static bool wifiOpenSomeip()
@@ -379,7 +407,7 @@ static void wifiSomeIPThreadCreate()
             else
             {
                 /* Fail to start someip in timeout */
-                ALOGE("%s: fail to start someip in %d sec", total_timeout);
+                ALOGE("%s: fail to start someip in %d sec", __func__, total_timeout);
                 break;
             }
         }
@@ -400,10 +428,10 @@ ndk::ScopedAStatus WifiParam2NdkStatus(HalStatusParam& param)
 void wifiRpc(WifiRpc* iwifi)
 {
     iwifi_rpc = iwifi;
-    //InitLog();
-    //wifiRpcInitInstance();
-    someip_client_thread_t = std::make_shared<std::thread>(&wifiSomeIPThreadCreate);
-
+    if (state_ == RpcState::STOPPED) {
+        someip_client_thread_t = std::make_shared<std::thread>(&wifiSomeIPThreadCreate);
+        state_ = RpcState::STARTED;
+    }
 
 }
 
@@ -418,8 +446,14 @@ void wifiRpcDeinit()
     }
 
     someip_deinit();
-    //DeinitLog();
+    state_ = RpcState::STOPPED;
 
+}
+
+
+bool isWifiSomeIPConnectionAvailable()
+{
+    return (state_ == RpcState::AVAILABLE);
 }
 
 ndk::ScopedAStatus SomeipMsgTransportWithReplyStatus(uint16_t type, vector<uint8_t>& payload)
@@ -465,9 +499,12 @@ vector<uint8_t> SomeipMsgTransportWithReplyMsg(uint16_t type, vector<uint8_t>& p
     if (someip_send_request(type, payload.data(), payload.size())) {
 
         //set the time to wait for reply from service side
+        uint32_t timeout = WAIT_REPLY_TIMEOUT_MICROSECOND;
+        if (SOMEIP_TP_MSG_TYPE(type))
+            timeout = WAIT_REPLY_TIMEOUT_MS_FOR_TP_MSG;
+
         std::chrono::steady_clock::time_point elapsed(
-            std::chrono::steady_clock::now()
-            + std::chrono::milliseconds(WAIT_REPLY_TIMEOUT_MICROSECOND));
+            std::chrono::steady_clock::now() + std::chrono::milliseconds(timeout));
 
         std::unique_lock<std::mutex> reply_lock(mutex);
 

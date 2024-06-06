@@ -73,6 +73,10 @@ ndk::ScopedAStatus NetlinkInterceptorRpc::createSocket(
         return ndk::ScopedAStatus(AStatus_fromStatus(::android::UNKNOWN_ERROR));
     }
 
+    if (!isConnectionAvailableOverPolling()) {
+        LOG(ERROR) << "SOME/IP connection is unavailable";
+	return ndk::ScopedAStatus(AStatus_fromStatus(::android::UNKNOWN_ERROR));
+    }
     if (!interceptor->CreateSocketRpc()) {
         LOG(ERROR) << "Failed to create a Netlink socket in remote side";
         return ndk::ScopedAStatus(AStatus_fromStatus(::android::UNKNOWN_ERROR));

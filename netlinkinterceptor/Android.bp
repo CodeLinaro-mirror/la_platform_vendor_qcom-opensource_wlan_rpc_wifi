@@ -1,11 +1,34 @@
+soong_config_module_type {
+   name: "nlinterceptor_cc_defaults",
+   module_type: "cc_defaults",
+   config_namespace: "wifi",
+   bool_variables: [
+       "wifi_enable_someip", //TARGET_FWK_SUPPORTS_FULL_VALUEADDS is true, TARGET_BOARD_TYPE=auto
+   ],
+   properties: [
+        "cppflags",
+        "shared_libs",
+   ],
+}
+
+nlinterceptor_cc_defaults {
+   name: "nlinterceptor_rpc_impl_defaults",
+   soong_config_variables: {
+        wifi_enable_someip: {
+            shared_libs: ["libqti-net-nlinterceptor-message",],
+        },
+   },
+}
 
 cc_library_shared {
     name: "libqti_nlinterceptor_rpc_impl",
+    defaults: ["nlinterceptor_rpc_impl_defaults"],
     vendor: true,
     compile_multilib: "first",
     cpp_std: "experimental",
     cppflags: [
         "-Wall",
+        "-Werror",
     ],
     local_include_dirs: [
         "./default/",
@@ -25,7 +48,6 @@ cc_library_shared {
         "libutils",
         "libprotobuf-cpp-lite",
         "libqti_someip_util",
-        "libqti_net_nlinterceptor_message",
         "libqti_wifi_nlmsgInfo_message",
     ],
     static_libs: [

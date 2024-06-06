@@ -11,7 +11,7 @@
 #include <map>
 
 #include "interceptor_msg.h"
-#include "nlinterceptor_msg_common.h"
+#include "interceptor_msg_common.h"
 #include "netlink_msg_info.h"
 #include "nlinterceptor_service_someip_def.h"
 
@@ -28,6 +28,8 @@ using  LibInterceptedSocket = ::android::nlinterceptor::InterceptedSocket;
 void nlinterceptorRpcInit();
 
 void nlinterceptorRpcDeinit();
+
+bool isConnectionAvailableOverPolling();
 
 void registerRemoteSocket(int32_t nlFamily, int32_t pid, queue<vector<uint8_t>>* nlmsgFromRemoteQueue);
 

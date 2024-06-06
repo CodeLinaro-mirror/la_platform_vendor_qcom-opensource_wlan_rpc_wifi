@@ -2,10 +2,13 @@
  * Copyright (c) 2024 Qualcomm Innovation Center, Inc. All rights reserved.
  * SPDX-License-Identifier: BSD-3-Clause-Clear
  */
+#include <android-base/logging.h>
 #include <utils/Log.h>
 #include <thread>
 #include "nlinterceptor_someip_manage.h"
 #include "someip_api.h"
+
+#define MAX_WAIT_CONNECT_AVAILABLE_SEC 30
 
 #define MAX_SOMEIP_START_TIMEOUT_IN_SEC  60
 
@@ -22,6 +25,10 @@ static std::shared_ptr<std::thread> someip_client_thread_t;
 static bool isNlinterceptorRpcInitialized = false;
 
 static bool isEnableVerboseLog = false;
+
+enum class RpcState {STOPPED, STARTED, AVAILABLE};
+
+RpcState state_ = RpcState::STOPPED;
 
 //map remote netlink socket pid to its nlmsg recevie queue
 static map<LibInterceptedSocket, queue<vector<uint8_t>>*> maps;
@@ -103,6 +110,24 @@ static void interceptorSomeipDataCallback(uint16_t message_type, uint8_t *data, 
     }
 }
 
+static void interceptorConnectionAvailableCallback(bool available)
+{
+
+   if (available) {
+       ALOGI("interceptor connection is available.");
+       if (state_ == RpcState::STARTED) {
+           state_ = RpcState::AVAILABLE;
+       }
+    } else {
+       ALOGI("interceptor connection is unavailable.");
+       if (state_ == RpcState::AVAILABLE) {
+           state_ = RpcState::STOPPED;
+           LOG(FATAL) << "interceptor connection: available --> unavailable";
+       }
+    }
+
+}
+
 static void initRegisterInfo(SomeipRegisterInfo& registerInfo)
 {
     memset(&registerInfo, 0, sizeof(SomeipRegisterInfo));
@@ -115,6 +140,7 @@ static void initRegisterInfo(SomeipRegisterInfo& registerInfo)
     registerInfo.context.event_id_number = INTERCEPTOR_EVENT_COUNT;
 
     registerInfo.dataCallback = interceptorSomeipDataCallback;
+    registerInfo.availableCallback = interceptorConnectionAvailableCallback;
 }
 
 static bool interceptorOpenSomeIp()
@@ -151,7 +177,7 @@ static void interceptorSomeIpThreadCreate()
             else
             {
                 /* Fail to start someip in timeout */
-                ALOGE("%s: fail to start someip in %d sec", total_timeout);
+                ALOGE("%s: fail to start someip in %d sec", __func__, total_timeout);
                 break;
             }
         }
@@ -162,9 +188,9 @@ static void interceptorSomeIpThreadCreate()
 
 void nlinterceptorRpcInit()
 {
-    if (isNlinterceptorRpcInitialized == false) {
+    if (state_ == RpcState::STOPPED) {
         someip_client_thread_t = std::make_shared<std::thread>(&interceptorSomeIpThreadCreate);
-        isNlinterceptorRpcInitialized = true;
+        state_ = RpcState::STARTED;
     }
 }
 
@@ -179,10 +205,30 @@ void nlinterceptorRpcDeinit()
 
     someip_deinit();
 
-    isNlinterceptorRpcInitialized = false;
+    state_ = RpcState::STOPPED;
 
     maps.clear();
 	
+}
+
+bool isConnectionAvailableOverPolling()
+{
+    uint32_t total_wait_sec = 0;
+    uint32_t wait_interval_sec = 1;
+    while (total_wait_sec < (MAX_WAIT_CONNECT_AVAILABLE_SEC + 1)) {
+        if (state_ == RpcState::AVAILABLE) {
+            ALOGD("Interceptor connection is available after sec %u", total_wait_sec);
+            return true;
+        }
+
+	sleep(wait_interval_sec);
+
+	total_wait_sec += wait_interval_sec;
+
+    }
+
+    ALOGE("Interceptor waiting connection is timeout after sec %u", MAX_WAIT_CONNECT_AVAILABLE_SEC);
+    return false;
 }
 
 void registerRemoteSocket(int32_t nlFamily, int32_t pid, queue<vector<uint8_t>>* nlmsgFromRemoteQueue)

@@ -6,8 +6,6 @@
 
 #include <aidl/android/hardware/wifi/BnWifi.h>
 
-#include "wifi_chip_rpc.h"
-
 using aidl::android::hardware::wifi::BnWifi;
 
 /**
@@ -18,3 +16,5 @@ using aidl::android::hardware::wifi::BnWifi;
  *   return: wifi AIDL instance for RPC
  */
 std::shared_ptr<BnWifi> createWifiRpc();
+
+bool isWifiSomeIPConnectionAvailable();
