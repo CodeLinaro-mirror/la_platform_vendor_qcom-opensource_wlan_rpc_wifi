@@ -15,6 +15,7 @@
 #include "interceptor_msg_common.h"
 #include "netlink_msg_info.h"
 #include "nlinterceptor_service_someip_def.h"
+#include "InterceptorRelayRpc.h"
 
 #include <libnlinterceptor/libnlinterceptor.h>
 
@@ -26,13 +27,15 @@ using std::map;
 
 using  LibInterceptedSocket = ::android::nlinterceptor::InterceptedSocket;
 
+using  SomeipPayloadQueue = ::android::nlinterceptor::SomeipPayloadQueue;
+
 void nlinterceptorRpcInit();
 
 void nlinterceptorRpcDeinit();
 
 bool isConnectionAvailableOverPolling();
 
-void registerRemoteSocket(int32_t nlFamily, int32_t pid, queue<vector<uint8_t>>* nlmsgFromRemoteQueue);
+void registerRemoteSocket(int32_t nlFamily, int32_t pid, std::shared_ptr<SomeipPayloadQueue> nlmsgFromRemoteQueue);
 
 bool SomeipMsgTransportWithoutReply(uint16_t type, vector<uint8_t>& payload);
 
