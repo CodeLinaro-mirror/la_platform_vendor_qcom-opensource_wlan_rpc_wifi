@@ -128,7 +128,7 @@ std::pair<std::array<uint8_t, 6>, ndk::ScopedAStatus> WifiApIfaceRpc::getFactory
 
     ADD_INT32_TO_VECTOR(apInstanceId_, payload);
     auto rsp = SomeipMsgTransportWithReplyMsg(WIFI_AP_IFACE_GET_FACTORY_MAC_ADDRESS_REQ, payload);
-    if (rsp.second.isOk() && WifiApIfaceParseGetFactoryMacAddressCfm(rsp.first.data(), rsp.first.size(), param))
+    if (rsp && WifiApIfaceParseGetFactoryMacAddressCfm(rsp->getData(), rsp->getLength(), param))
         return {param.result, WifiParam2NdkStatus(param.status)};
 
     return {std::array<uint8_t, 6>(), createWifiStatus(WifiStatusCode::ERROR_UNKNOWN)};
@@ -147,7 +147,7 @@ std::pair<std::vector<std::string>, ndk::ScopedAStatus> WifiApIfaceRpc::getBridg
 
     ADD_INT32_TO_VECTOR(apInstanceId_, payload);
     auto rsp = SomeipMsgTransportWithReplyMsg(WIFI_AP_IFACE_GET_BRIDGED_INSTANCES_REQ, payload);
-    if (rsp.second.isOk() && WifiApIfaceParseGetBridgedInstancesCfm(rsp.first.data(), rsp.first.size(), param))
+    if (rsp && WifiApIfaceParseGetBridgedInstancesCfm(rsp->getData(), rsp->getLength(), param))
         return {param.result, WifiParam2NdkStatus(param.status)};
     return {std::vector<std::string>(), createWifiStatus(WifiStatusCode::ERROR_UNKNOWN)};
 }

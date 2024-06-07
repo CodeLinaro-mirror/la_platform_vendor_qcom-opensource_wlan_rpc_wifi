@@ -120,7 +120,7 @@ std::pair<bool, ndk::ScopedAStatus> WifiRpc::isStartedInternal() {
     vector<uint8_t> payload;
     IsStartedCfmParam param;
     auto rsp = SomeipMsgTransportWithReplyMsg(WIFI_IS_STARTED_REQ, payload);
-    if (rsp.second.isOk() && WifiParseIsStartedCfm(rsp.first.data(), rsp.first.size(), param))
+    if (rsp && WifiParseIsStartedCfm(rsp->getData(), rsp->getLength(), param))
         return {param.result,  WifiParam2NdkStatus(param.status)};
 
     return {false, createWifiStatus(WifiStatusCode::ERROR_UNKNOWN)};

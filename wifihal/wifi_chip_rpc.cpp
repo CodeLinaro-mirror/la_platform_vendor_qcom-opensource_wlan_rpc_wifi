@@ -773,7 +773,7 @@ std::pair<int32_t, ndk::ScopedAStatus> WifiChipRpc::getFeatureSetInternal() {
     GetFeatureSetCfmChipParam param;
 
     auto rsp = SomeipMsgTransportWithReplyMsg(WIFI_CHIP_GET_FEATURE_SET_REQ, payload);
-    if (rsp.second.isOk() && WifiChipParseGetFeatureSetCfm(rsp.first.data(), rsp.first.size(), param))
+    if (rsp && WifiChipParseGetFeatureSetCfm(rsp->getData(), rsp->getLength(), param))
 	    return {param.result, WifiParam2NdkStatus(param.status)};
 
     return {0, createWifiStatus(WifiStatusCode::ERROR_UNKNOWN)};
@@ -833,7 +833,7 @@ std::pair<IWifiChip::ChipDebugInfo, ndk::ScopedAStatus> WifiChipRpc::requestChip
     IWifiChip::ChipDebugInfo result;
 
     auto rsp = SomeipMsgTransportWithReplyMsg(WIFI_CHIP_REQUEST_CHIP_DEBUG_INFO_REQ, payload);
-    if (rsp.second.isOk() && WifiChipParseRequestChipDebugInfoCfm(rsp.first.data(), rsp.first.size(), param))
+    if (rsp && WifiChipParseRequestChipDebugInfoCfm(rsp->getData(), rsp->getLength(), param))
         return {param.result, WifiParam2NdkStatus(param.status)};
     return {std::move(result), createWifiStatus(WifiStatusCode::ERROR_UNKNOWN)};
 
@@ -843,7 +843,7 @@ std::pair<std::vector<uint8_t>, ndk::ScopedAStatus> WifiChipRpc::requestDriverDe
     vector<uint8_t> payload;
     RequestDriverDebugDumpCfmChipParam param;
     auto rsp = SomeipMsgTransportWithReplyMsg(WIFI_CHIP_REQUEST_DRIVER_DEBUG_DUMP_REQ, payload);
-    if (rsp.second.isOk() && WifiChipParseRequestDriverDebugDumpCfm(rsp.first.data(), rsp.first.size(), param))
+    if (rsp && WifiChipParseRequestDriverDebugDumpCfm(rsp->getData(), rsp->getLength(), param))
         return {param.result, WifiParam2NdkStatus(param.status)};
 
     return {std::vector<uint8_t>(), createWifiStatus(WifiStatusCode::ERROR_NOT_AVAILABLE)}; 
@@ -853,7 +853,7 @@ std::pair<std::vector<uint8_t>, ndk::ScopedAStatus> WifiChipRpc::requestFirmware
     vector<uint8_t> payload;
     RequestFirmwareDebugDumpCfmChipParam param;
     auto rsp = SomeipMsgTransportWithReplyMsg(WIFI_CHIP_REQUEST_FIRMWARE_DEBUG_DUMP_REQ, payload);
-    if (rsp.second.isOk() && WifiChipParseRequestFirmwareDebugDumpCfm(rsp.first.data(), rsp.first.size(), param))
+    if (rsp && WifiChipParseRequestFirmwareDebugDumpCfm(rsp->getData(), rsp->getLength(), param))
         return {param.result, WifiParam2NdkStatus(param.status)};
 
     return {std::vector<uint8_t>(), createWifiStatus(WifiStatusCode::ERROR_NOT_AVAILABLE)}; 
@@ -899,7 +899,7 @@ std::pair<std::shared_ptr<IWifiApIface>, ndk::ScopedAStatus> WifiChipRpc::create
 
     auto rsp = SomeipMsgTransportWithReplyMsg(WIFI_CHIP_CREATE_AP_IFACE_REQ, payload);
 
-    if (rsp.second.isOk() && WifiChipParseCreateApIfaceCfm(rsp.first.data(), rsp.first.size(), param)){
+    if (rsp && WifiChipParseCreateApIfaceCfm(rsp->getData(), rsp->getLength(), param)){
         apInstanceId = param.result;
         status = WifiParam2NdkStatus(param.status);
     }
@@ -913,7 +913,7 @@ std::pair<std::shared_ptr<IWifiApIface>, ndk::ScopedAStatus> WifiChipRpc::create
     string ifname;
     ADD_INT32_TO_VECTOR(apInstanceId, payload);
     rsp = SomeipMsgTransportWithReplyMsg(WIFI_AP_IFACE_GET_NAME_REQ, payload);
-    if (rsp.second.isOk() && WifiApIfaceParseGetNameCfm(rsp.first.data(), rsp.first.size(), paramAp)) {
+    if (rsp && WifiApIfaceParseGetNameCfm(rsp->getData(), rsp->getLength(), paramAp)) {
         ifname = paramAp.result;
         status = WifiParam2NdkStatus(paramAp.status);
     }
@@ -938,7 +938,7 @@ WifiChipRpc::createBridgedApIfaceInternal() {
     ndk::ScopedAStatus status;
     CreateBridgedApIfaceCfmChipParam param;
     auto rsp = SomeipMsgTransportWithReplyMsg(WIFI_CHIP_CREATE_BRIDGED_AP_IFACE_REQ, payload);
-    if (rsp.second.isOk() && WifiChipParseCreateBridgedApIfaceCfm(rsp.first.data(), rsp.first.size(), param)) {
+    if (rsp && WifiChipParseCreateBridgedApIfaceCfm(rsp->getData(), rsp->getLength(), param)) {
         apInstanceId = param.result;
         status = WifiParam2NdkStatus(param.status);
     }
@@ -951,7 +951,7 @@ WifiChipRpc::createBridgedApIfaceInternal() {
     GetBridgedInstancesCfmApIfaceParam bridgedApParam;
     ADD_INT32_TO_VECTOR(apInstanceId, payload);
     rsp = SomeipMsgTransportWithReplyMsg(WIFI_AP_IFACE_GET_BRIDGED_INSTANCES_REQ, payload);
-    if (rsp.second.isOk() && WifiApIfaceParseGetBridgedInstancesCfm(rsp.first.data(), rsp.first.size(), bridgedApParam)) {
+    if (rsp && WifiApIfaceParseGetBridgedInstancesCfm(rsp->getData(), rsp->getLength(), bridgedApParam)) {
         ap_instances = bridgedApParam.result;
         status = WifiParam2NdkStatus(bridgedApParam.status);
     }
@@ -1166,7 +1166,7 @@ std::pair<std::shared_ptr<IWifiStaIface>, ndk::ScopedAStatus> WifiChipRpc::creat
     ndk::ScopedAStatus status;
     CreateStaIfaceCfmChipParam param;
     auto rsp = SomeipMsgTransportWithReplyMsg(WIFI_CHIP_CREATE_STA_IFACE_REQ, payload);
-    if (rsp.second.isOk() && WifiChipParseCreateStaIfaceCfm(rsp.first.data(), rsp.first.size(), param)) {
+    if (rsp && WifiChipParseCreateStaIfaceCfm(rsp->getData(), rsp->getLength(), param)) {
         staInstanceId = param.result;
         status = WifiParam2NdkStatus(param.status);
     }
@@ -1181,7 +1181,7 @@ std::pair<std::shared_ptr<IWifiStaIface>, ndk::ScopedAStatus> WifiChipRpc::creat
     string ifname;
     ADD_INT32_TO_VECTOR(staInstanceId, payload);
     rsp = SomeipMsgTransportWithReplyMsg(WIFI_STA_IFACE_GET_NAME_REQ, payload);
-    if (rsp.second.isOk() && WifiStaIfaceParseGetNameCfm(rsp.first.data(), rsp.first.size(), paramSta)) {
+    if (rsp && WifiStaIfaceParseGetNameCfm(rsp->getData(), rsp->getLength(), paramSta)) {
         ifname = paramSta.result;
         status = WifiParam2NdkStatus(paramSta.status);
     }
@@ -1275,7 +1275,7 @@ WifiChipRpc::getDebugRingBuffersStatusInternal() {
     GetDebugRingBuffersStatusCfmChipParam param;
 
     auto rsp = SomeipMsgTransportWithReplyMsg(WIFI_CHIP_GET_DEBUG_RING_BUFFERS_STATUS_REQ, payload);
-    if (rsp.second.isOk() && WifiChipParseGetDebugRingBuffersStatusCfm(rsp.first.data(), rsp.first.size(), param))
+    if (rsp && WifiChipParseGetDebugRingBuffersStatusCfm(rsp->getData(), rsp->getLength(), param))
         return {param.result, WifiParam2NdkStatus(param.status)};
 
     return {std::vector<WifiDebugRingBufferStatus>(),
@@ -1334,7 +1334,7 @@ WifiChipRpc::getDebugHostWakeReasonStatsInternal() {
     GetDebugHostWakeReasonStatsCfmChipParam param;
 
     auto rsp = SomeipMsgTransportWithReplyMsg(WIFI_CHIP_GET_DEBUG_HOST_WAKE_REASON_STATS_REQ, payload);
-    if (rsp.second.isOk() && WifiChipParseGetDebugHostWakeReasonStatsCfm(rsp.first.data(), rsp.first.size(), param))
+    if (rsp && WifiChipParseGetDebugHostWakeReasonStatsCfm(rsp->getData(), rsp->getLength(), param))
         return {param.result, WifiParam2NdkStatus(param.status)};
 
     return {WifiDebugHostWakeReasonStats{}, createWifiStatus(WifiStatusCode::ERROR_NOT_SUPPORTED)};
@@ -1449,7 +1449,7 @@ std::pair<std::vector<WifiUsableChannel>, ndk::ScopedAStatus> WifiChipRpc::getUs
 
     if (WifiChipSerializeGetUsableChannelsReq(band, ifaceModeMask, filterMask, payload)) {
         auto rsp = SomeipMsgTransportWithReplyMsg(WIFI_CHIP_GET_USABLE_CHANNELS_REQ, payload);
-        if (rsp.second.isOk() && WifiChipParseGetUsableChannelsCfm(rsp.first.data(), rsp.first.size(), param))
+        if (rsp && WifiChipParseGetUsableChannelsCfm(rsp->getData(), rsp->getLength(), param))
             return {param.result, WifiParam2NdkStatus(param.status)};
     }
 
@@ -1474,7 +1474,7 @@ WifiChipRpc::getSupportedRadioCombinationsInternal() {
     std::vector<WifiRadioCombination> aidl_combinations;
 
     auto rsp = SomeipMsgTransportWithReplyMsg(WIFI_CHIP_GET_SUPPORTED_RADIO_COMBINATIONS_REQ, payload);
-    if (rsp.second.isOk() && WifiChipParseGetSupportedRadioCombinationsCfm(rsp.first.data(), rsp.first.size(), param))
+    if (rsp && WifiChipParseGetSupportedRadioCombinationsCfm(rsp->getData(), rsp->getLength(), param))
         return {param.result, WifiParam2NdkStatus(param.status)};
 
     return {aidl_combinations, createWifiStatus(WifiStatusCode::ERROR_UNKNOWN)};
@@ -1487,7 +1487,7 @@ std::pair<WifiChipCapabilities, ndk::ScopedAStatus> WifiChipRpc::getWifiChipCapa
     WifiChipCapabilities aidl_chip_capabilities;
 
     auto rsp = SomeipMsgTransportWithReplyMsg(WIFI_CHIP_GET_WIFI_CHIP_CAPABILITIES_REQ, payload);
-    if (rsp.second.isOk() && WifiChipParseGetWifiChipCapabilitiesCfm(rsp.first.data(), rsp.first.size(), param))
+    if (rsp && WifiChipParseGetWifiChipCapabilitiesCfm(rsp->getData(), rsp->getLength(), param))
         return {param.result, WifiParam2NdkStatus(param.status)};
 
     return {aidl_chip_capabilities, createWifiStatus(WifiStatusCode::ERROR_UNKNOWN)};
