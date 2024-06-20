@@ -47,7 +47,7 @@ std::unique_lock<std::recursive_mutex> SomeipPayloadQueue::acquireLock() {
     return std::unique_lock<std::recursive_mutex>{mutex_};
 }
 
-void SomeipPayloadQueue::push(std::vector<uint8_t> data) {
+void SomeipPayloadQueue::push(std::shared_ptr<std::vector<uint8_t>> data) {
     acquireLock();
     queue_.push(data);
 }
@@ -57,7 +57,7 @@ void SomeipPayloadQueue::pop() {
     queue_.pop();
 }
 
-std::vector<uint8_t> SomeipPayloadQueue::front() {
+std::shared_ptr<std::vector<uint8_t>> SomeipPayloadQueue::front() {
     acquireLock();
     return queue_.front();
 }
@@ -67,6 +67,14 @@ bool SomeipPayloadQueue::empty() {
     return queue_.empty();
 }
 
+void SomeipPayloadQueue::clear() {
+    acquireLock();
+    while (!queue_.empty()) {
+        auto payload = front();
+        pop();
+        payload.reset();
+    }
+}
 
 InterceptorRelayRpc::InterceptorRelayRpc(uint32_t nlFamily, uint32_t clientNlPid,
                                    const std::string& clientName)
@@ -85,6 +93,7 @@ InterceptorRelayRpc::~InterceptorRelayRpc() {
     if (mMsgFromRemoteToLocalThread.joinable())
         mMsgFromRemoteToLocalThread.join();
 
+    nlmsgFromRemoteQueue->clear();
 }
 
 uint32_t InterceptorRelayRpc::getPid() {
@@ -209,9 +218,9 @@ static void updateTSF(nl::MessageMutator& msg) {
 
 }
 
-void  InterceptorRelayRpc::handleNlmsgFromRemote(std::vector<uint8_t>& payload) {
+void  InterceptorRelayRpc::handleNlmsgFromRemote(std::shared_ptr<std::vector<uint8_t>>& payload) {
 
-    auto length = payload.size();
+    auto length = payload->size();
     if (length <= 0 || length % 4 != 0 || length > 65536) {
          LOG(ERROR) << "msgFromRemoteToLocal: msg invalid length  " << length;
          return;
@@ -222,12 +231,12 @@ void  InterceptorRelayRpc::handleNlmsgFromRemote(std::vector<uint8_t>& payload) 
       // Framework will compare the BSS TSF in attr with local Clock.getElapsedSinceBootNanos()
       // if BSS TSF in attr is smaller than Clock.getElapsedSinceBootNanos(),
       // scan results will be filtered out.
-      nl::MessageMutator nlmsgsPtr(reinterpret_cast<nlmsghdr*>(payload.data()), length);
+      nl::MessageMutator nlmsgsPtr(reinterpret_cast<nlmsghdr*>(payload->data()), length);
       for (auto nlmsg : nlmsgsPtr) {
            updateTSF(nlmsg);
       }
 
-     nl::Buffer<nlmsghdr> msg(reinterpret_cast<nlmsghdr*>(payload.data()), length);
+     nl::Buffer<nlmsghdr> msg(reinterpret_cast<nlmsghdr*>(payload->data()), length);
 
      if constexpr (kSuperVerbose) {
           LOG(VERBOSE) << "[nlmsg]remote --> wificond, length: " << length;

@@ -37,14 +37,15 @@ class SomeipPayloadQueue {
 
     std::unique_lock<std::recursive_mutex> acquireLock();
 
-    void push(std::vector<uint8_t>);
+    void push(std::shared_ptr<std::vector<uint8_t>>);
     void pop();
-    std::vector<uint8_t> front();
+    std::shared_ptr<std::vector<uint8_t>> front();
     bool empty();
+    void clear();
 
   private:
     std::recursive_mutex mutex_;
-    std::queue<std::vector<uint8_t>> queue_;
+    std::queue<std::shared_ptr<std::vector<uint8_t>>> queue_;
 };
 
 class InterceptorRelayRpc {
@@ -127,7 +128,7 @@ class InterceptorRelayRpc {
     /**
      * handle netlink message and forward to local client(wificond)
      */
-    void handleNlmsgFromRemote(std::vector<uint8_t>& payload);
+    void handleNlmsgFromRemote(std::shared_ptr<std::vector<uint8_t>>& payload);
 
     /**
      * Reads incoming Netlink messages destined for mNlSocket from remote target

@@ -57,7 +57,7 @@ static void handleExtractAsyncMessage(uint8_t *data, size_t length)
         auto socketIt = maps.find(socket);
         if (socketIt != maps.end()) {
             auto& nlmsgQueue = socketIt->second;
-            nlmsgQueue->push(msgInfo.nlmsg);
+            nlmsgQueue->push(std::make_shared<std::vector<uint8_t>>(msgInfo.nlmsg));
         } else {
             ALOGE("%s: not found msg queue for nlSocket(nlfamily： %u, pid: %u)",
                   __func__, uint32_t(msgInfo.nlFamily), uint32_t(msgInfo.pid));
