@@ -821,6 +821,19 @@ ndk::ScopedAStatus WifiChipRpc::configureChipInternal(
         }
         return status;
     }
+
+    /* Chip mode re-configured, update local modes from rpc */
+    payload.clear();
+    GetAvailableModesCfmChipParam param;
+    auto rsp = SomeipMsgTransportWithReplyMsg(WIFI_CHIP_GET_AVAILABLE_MODES_REQ, payload);
+    if (rsp && WifiChipParseGetAvailableModesCfm(rsp->getData(), rsp->getLength(), param)) {
+        modes_.clear();
+        for (auto& mode : param.result)
+            modes_.push_back(mode);
+    } else {
+        LOG(ERROR) << "Failed to get available modes from rpc";
+    }
+
     for (const auto& callback : event_cb_handler_.getCallbacks()) {
         if (!callback->onChipReconfigured(mode_id).isOk()) {
             LOG(ERROR) << "Failed to invoke onChipReconfigured callback";
