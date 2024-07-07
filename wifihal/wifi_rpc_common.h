@@ -6,6 +6,8 @@
 #include <unistd.h>
 #include <string>
 #include <map>
+#include <utility>
+#include <someip_client.h>
 
 #include <aidl/android/hardware/wifi/IWifi.h>
 #include "wifi_rpc.h"
@@ -29,4 +31,4 @@ void wifiRpcDeinit();
 
 ndk::ScopedAStatus SomeipMsgTransportWithReplyStatus(uint16_t type, vector<uint8_t>& payload);
 
-vector<uint8_t> SomeipMsgTransportWithReplyMsg(uint16_t type, vector<uint8_t>& payload);
+std::shared_ptr<qti::hal::rpc::SomeipMessage> SomeipMsgTransportWithReplyMsg(uint16_t type, vector<uint8_t>& payload);

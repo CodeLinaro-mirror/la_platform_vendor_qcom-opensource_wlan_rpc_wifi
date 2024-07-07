@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  *
- * Changes from Qualcomm Innovation Center are provided under the following license:
+ * Changes from Qualcomm Innovation Center, Inc. are provided under the following license:
  * Copyright (c) 2023-2024 Qualcomm Innovation Center, Inc. All rights reserved.
  * SPDX-License-Identifier: BSD-3-Clause-Clear
  */
@@ -29,6 +29,7 @@
 #include <sys/stat.h>
 #include <sys/sysmacros.h>
 #include <libnetdevice/libnetdevice.h>
+#include <libnetdevice/vlan.h>
 
 #include "aidl_return_util.h"
 #include "aidl_struct_util.h"
@@ -53,6 +54,11 @@ constexpr char kActiveWlanIfaceNameProperty[] = "wifi.active.interface";
 constexpr char kNoActiveWlanIfaceNamePropertyValue[] = "";
 constexpr unsigned kMaxWlanIfaces = 5;
 constexpr char kApBridgeIfacePrefix[] = "ap_br_";
+
+constexpr uint16_t kPrimaryStaVlanId = 41;
+constexpr uint16_t kSecondaryStaVlanId = 42;
+constexpr uint16_t kChmBrApVlanId = 43;
+constexpr uint16_t kCemBrApVlanId = 47;
 
 template <typename Iface>
 void invalidateAndClear(std::vector<std::shared_ptr<Iface>>& ifaces, std::shared_ptr<Iface> iface) {
@@ -87,6 +93,13 @@ std::shared_ptr<Iface> findUsingName(std::vector<std::shared_ptr<Iface>>& ifaces
         }
     }
     return nullptr;
+}
+
+std::string getEthIfaceName() {
+    char defaultEthInfNameForVlanCreation[] = "eth0";
+    std::array<char, PROPERTY_VALUE_MAX> buffer;
+    property_get("persist.vendor.wlan.vlan.on", buffer.data(), defaultEthInfNameForVlanCreation);
+    return buffer.data();
 }
 
 std::string getWlanIfaceName(unsigned idx) {
@@ -717,7 +730,9 @@ void WifiChipRpc::invalidateAndRemoveAllIfaces() {
     invalidateAndClearAll(nan_ifaces_);
     invalidateAndClearAll(p2p_ifaces_);
     invalidateAndClearAll(sta_ifaces_);
-	sta_ifaces_map.clear();
+    ap_ifaces_map.clear();
+    sta_ifaces_map.clear();
+
     // Since all the ifaces are invalid now, all RTT controller objects
     // using those ifaces also need to be invalidated.
     for (const auto& rtt : rtt_controllers_) {
@@ -768,11 +783,10 @@ ndk::ScopedAStatus WifiChipRpc::registerEventCallbackInternal(
 std::pair<int32_t, ndk::ScopedAStatus> WifiChipRpc::getFeatureSetInternal() {
 
     vector<uint8_t> payload;
-    vector<uint8_t> rsp;
     GetFeatureSetCfmChipParam param;
 
-    rsp = SomeipMsgTransportWithReplyMsg(WIFI_CHIP_GET_FEATURE_SET_REQ, payload);
-    if (WifiChipParseGetFeatureSetCfm(rsp.data(), rsp.size(), param))
+    auto rsp = SomeipMsgTransportWithReplyMsg(WIFI_CHIP_GET_FEATURE_SET_REQ, payload);
+    if (rsp && WifiChipParseGetFeatureSetCfm(rsp->getData(), rsp->getLength(), param))
 	    return {param.result, WifiParam2NdkStatus(param.status)};
 
     return {0, createWifiStatus(WifiStatusCode::ERROR_UNKNOWN)};
@@ -828,12 +842,11 @@ std::pair<int32_t, ndk::ScopedAStatus> WifiChipRpc::getModeInternal() {
 std::pair<IWifiChip::ChipDebugInfo, ndk::ScopedAStatus> WifiChipRpc::requestChipDebugInfoInternal() {
 
     vector<uint8_t> payload;
-    vector<uint8_t> rsp;
     RequestChipDebugInfoCfmChipParam param;
     IWifiChip::ChipDebugInfo result;
 
-    rsp = SomeipMsgTransportWithReplyMsg(WIFI_CHIP_REQUEST_CHIP_DEBUG_INFO_REQ, payload);
-    if (WifiChipParseRequestChipDebugInfoCfm(rsp.data(), rsp.size(), param))
+    auto rsp = SomeipMsgTransportWithReplyMsg(WIFI_CHIP_REQUEST_CHIP_DEBUG_INFO_REQ, payload);
+    if (rsp && WifiChipParseRequestChipDebugInfoCfm(rsp->getData(), rsp->getLength(), param))
         return {param.result, WifiParam2NdkStatus(param.status)};
     return {std::move(result), createWifiStatus(WifiStatusCode::ERROR_UNKNOWN)};
 
@@ -841,10 +854,9 @@ std::pair<IWifiChip::ChipDebugInfo, ndk::ScopedAStatus> WifiChipRpc::requestChip
 
 std::pair<std::vector<uint8_t>, ndk::ScopedAStatus> WifiChipRpc::requestDriverDebugDumpInternal() {
     vector<uint8_t> payload;
-    vector<uint8_t> rsp;
     RequestDriverDebugDumpCfmChipParam param;
-    rsp = SomeipMsgTransportWithReplyMsg(WIFI_CHIP_REQUEST_DRIVER_DEBUG_DUMP_REQ, payload);
-    if (WifiChipParseRequestDriverDebugDumpCfm(rsp.data(), rsp.size(), param))
+    auto rsp = SomeipMsgTransportWithReplyMsg(WIFI_CHIP_REQUEST_DRIVER_DEBUG_DUMP_REQ, payload);
+    if (rsp && WifiChipParseRequestDriverDebugDumpCfm(rsp->getData(), rsp->getLength(), param))
         return {param.result, WifiParam2NdkStatus(param.status)};
 
     return {std::vector<uint8_t>(), createWifiStatus(WifiStatusCode::ERROR_NOT_AVAILABLE)}; 
@@ -852,125 +864,133 @@ std::pair<std::vector<uint8_t>, ndk::ScopedAStatus> WifiChipRpc::requestDriverDe
 
 std::pair<std::vector<uint8_t>, ndk::ScopedAStatus> WifiChipRpc::requestFirmwareDebugDumpInternal() {
     vector<uint8_t> payload;
-    vector<uint8_t> rsp;
     RequestFirmwareDebugDumpCfmChipParam param;
-    rsp = SomeipMsgTransportWithReplyMsg(WIFI_CHIP_REQUEST_FIRMWARE_DEBUG_DUMP_REQ, payload);
-    if (WifiChipParseRequestFirmwareDebugDumpCfm(rsp.data(), rsp.size(), param))
+    auto rsp = SomeipMsgTransportWithReplyMsg(WIFI_CHIP_REQUEST_FIRMWARE_DEBUG_DUMP_REQ, payload);
+    if (rsp && WifiChipParseRequestFirmwareDebugDumpCfm(rsp->getData(), rsp->getLength(), param))
         return {param.result, WifiParam2NdkStatus(param.status)};
 
     return {std::vector<uint8_t>(), createWifiStatus(WifiStatusCode::ERROR_NOT_AVAILABLE)}; 
 }
 
-std::shared_ptr<WifiApIface> WifiChipRpc::newWifiApIface(std::string& ifname) {
-#if 0
+std::shared_ptr<WifiApIfaceRpc> WifiChipRpc::newWifiApIface(std::string& ifname, int32_t apInstanceId) {
     std::vector<std::string> ap_instances;
     for (auto const& it : br_ifaces_ap_instances_) {
         if (it.first == ifname) {
             ap_instances = it.second;
         }
     }
-    std::shared_ptr<WifiApIface> iface =
-            ndk::SharedRefBase::make<WifiApIface>(ifname);
+
+    if (!::android::netdevice::exists(ifname)) {
+        //To do: need to set a property to differ kChmBrApVlanId or kCemBrApVlanId
+        if (!::android::netdevice::vlan::add(getEthIfaceName(), ifname, kChmBrApVlanId)) {
+            LOG(ERROR) << "Failed to create vlan interface " << ifname << " vlan ID: " << kChmBrApVlanId;
+	    return nullptr;
+        }
+    }
+
+    std::shared_ptr<WifiApIfaceRpc> iface =
+        ndk::SharedRefBase::make<WifiApIfaceRpc>(ifname, ap_instances, apInstanceId);
     ap_ifaces_.push_back(iface);
+    ap_ifaces_map[iface] = apInstanceId;
     for (const auto& callback : event_cb_handler_.getCallbacks()) {
         if (!callback->onIfaceAdded(IfaceType::AP, ifname).isOk()) {
             LOG(ERROR) << "Failed to invoke onIfaceAdded callback";
         }
     }
-    setActiveWlanIfaceNameProperty(getFirstActiveWlanIfaceName());
+    //setActiveWlanIfaceNameProperty(getFirstActiveWlanIfaceName());
     return iface;
-#endif
-    return nullptr;
 }
 
 std::pair<std::shared_ptr<IWifiApIface>, ndk::ScopedAStatus> WifiChipRpc::createApIfaceInternal() {
-#if 0
     if (!canCurrentModeSupportConcurrencyTypeWithCurrentTypes(IfaceConcurrencyType::AP)) {
-        return {std::shared_ptr<WifiApIface>(),
-                createWifiStatus(WifiStatusCode::ERROR_NOT_AVAILABLE)};
+        return {nullptr, createWifiStatus(WifiStatusCode::ERROR_NOT_AVAILABLE)};
     }
-    //std::string ifname = allocateApIfaceName();
-    //ndk::ScopedAStatus status = createVirtualApInterface(ifname);
+
     vector<uint8_t> payload;
-    vector<uint8_t> rsp;
-    int32_t apInstanceId; //To do: save in WifiChipRpc Class
+    int32_t apInstanceId;
     ndk::ScopedAStatus status;
     CreateApIfaceCfmChipParam param;
 
-    rsp = SomeipMsgTransportWithReplyMsg(WIFI_CHIP_CREATE_AP_IFACE_REQ, payload);
+    auto rsp = SomeipMsgTransportWithReplyMsg(WIFI_CHIP_CREATE_AP_IFACE_REQ, payload);
 
-    if (WifiChipParseCreateApIfaceCfm(rsp.data(), rsp.size(), param)){
+    if (rsp && WifiChipParseCreateApIfaceCfm(rsp->getData(), rsp->getLength(), param)){
         apInstanceId = param.result;
         status = WifiParam2NdkStatus(param.status);
     }
 
     if (!status.isOk()) {
-        return {std::shared_ptr<WifiApIface>(),
-        createWifiStatus(WifiStatusCode::ERROR_UNKNOWN, "Proto message CreateApIfaceCfm parse failure")};
+        return {nullptr, createWifiStatus(WifiStatusCode::ERROR_UNKNOWN,
+            "Proto message CreateApIfaceCfm parse failure")};
     }
 
-    GetNameCfmApParam paramAp;
+    GetNameCfmApIfaceParam paramAp;
     string ifname;
-    Int32ToVectorUint8(apInstanceId, payload);
-    rsp = SomeipMsgTransportWithReplyMsg(IWIFIAPIFACE_GET_NAME_REQ, payload);
-    if (WifiApIfaceParseGetNameCfm(rsp.data(), rsp.size(), paramAp)) {
+    ADD_INT32_TO_VECTOR(apInstanceId, payload);
+    rsp = SomeipMsgTransportWithReplyMsg(WIFI_AP_IFACE_GET_NAME_REQ, payload);
+    if (rsp && WifiApIfaceParseGetNameCfm(rsp->getData(), rsp->getLength(), paramAp)) {
         ifname = paramAp.result;
         status = WifiParam2NdkStatus(paramAp.status);
     }
 
     if (!status.isOk()) {
-        return {std::shared_ptr<WifiApIface>(),
-                createWifiStatus(WifiStatusCode::ERROR_UNKNOWN, "Proto message GetNameApCfm parse failure")};
+        return {nullptr, createWifiStatus(WifiStatusCode::ERROR_UNKNOWN,
+            "Proto message GetNameApCfm parse failure")};
     }
 
-    std::shared_ptr<WifiApIface> iface = newWifiApIface(ifname);
+    std::shared_ptr<WifiApIfaceRpc> iface = newWifiApIface(ifname, apInstanceId);
     return {iface, ndk::ScopedAStatus::ok()};
-#endif
-
-    return {nullptr, createWifiStatus(WifiStatusCode::ERROR_NOT_AVAILABLE)};
 }
 
 std::pair<std::shared_ptr<IWifiApIface>, ndk::ScopedAStatus>
 WifiChipRpc::createBridgedApIfaceInternal() {
-#if 0
     if (!canCurrentModeSupportConcurrencyTypeWithCurrentTypes(IfaceConcurrencyType::AP_BRIDGED)) {
         return {nullptr, createWifiStatus(WifiStatusCode::ERROR_NOT_AVAILABLE)};
     }
-    std::vector<std::string> ap_instances = allocateBridgedApInstanceNames();
+
+    vector<uint8_t> payload;
+    int32_t apInstanceId;
+    ndk::ScopedAStatus status;
+    CreateBridgedApIfaceCfmChipParam param;
+    auto rsp = SomeipMsgTransportWithReplyMsg(WIFI_CHIP_CREATE_BRIDGED_AP_IFACE_REQ, payload);
+    if (rsp && WifiChipParseCreateBridgedApIfaceCfm(rsp->getData(), rsp->getLength(), param)) {
+        apInstanceId = param.result;
+        status = WifiParam2NdkStatus(param.status);
+    }
+    if (!status.isOk()) {
+        return {nullptr, createWifiStatus(WifiStatusCode::ERROR_UNKNOWN,
+            "Proto message CreateBridgedApIfaceCfm parse failure")};
+    }
+
+    vector<string> ap_instances;
+    GetBridgedInstancesCfmApIfaceParam bridgedApParam;
+    ADD_INT32_TO_VECTOR(apInstanceId, payload);
+    rsp = SomeipMsgTransportWithReplyMsg(WIFI_AP_IFACE_GET_BRIDGED_INSTANCES_REQ, payload);
+    if (rsp && WifiApIfaceParseGetBridgedInstancesCfm(rsp->getData(), rsp->getLength(), bridgedApParam)) {
+        ap_instances = bridgedApParam.result;
+        status = WifiParam2NdkStatus(bridgedApParam.status);
+    }
+    if (!status.isOk()) {
+        return {nullptr, createWifiStatus(WifiStatusCode::ERROR_UNKNOWN,
+            "Proto message GetBridgedInstancesCfm parse failure")};
+    }
     if (ap_instances.size() < 2) {
         LOG(ERROR) << "Fail to allocate two instances";
         return {nullptr, createWifiStatus(WifiStatusCode::ERROR_NOT_AVAILABLE)};
     }
-    std::string br_ifname = kApBridgeIfacePrefix + ap_instances[0];
-    for (int i = 0; i < 2; i++) {
-        ndk::ScopedAStatus status = createVirtualApInterface(ap_instances[i]);
-        if (!status.isOk()) {
-            if (i != 0) {  // The failure happened when creating second virtual
-                           // iface.
-                legacy_hal_.lock()->deleteVirtualInterface(
-                        ap_instances.front());  // Remove the first virtual iface.
-            }
-            return {nullptr, std::move(status)};
-        }
-    }
-    br_ifaces_ap_instances_[br_ifname] = ap_instances;
-    if (!iface_util_->createBridge(br_ifname)) {
-        LOG(ERROR) << "Failed createBridge - br_name=" << br_ifname.c_str();
-        deleteApIface(br_ifname);
-        return {nullptr, createWifiStatus(WifiStatusCode::ERROR_NOT_AVAILABLE)};
-    }
+
     for (auto const& instance : ap_instances) {
-        // Bind ap instance interface to AP bridge
-        if (!iface_util_->addIfaceToBridge(br_ifname, instance)) {
-            LOG(ERROR) << "Failed add if to Bridge - if_name=" << instance.c_str();
-            deleteApIface(br_ifname);
-            return {nullptr, createWifiStatus(WifiStatusCode::ERROR_NOT_AVAILABLE)};
+        if (!::android::netdevice::exists(instance)) {
+            if (!::android::netdevice::add(instance, "veth")) {
+                LOG(ERROR) << "Failed to create veth interface " << instance;
+                return {nullptr, createWifiStatus(WifiStatusCode::ERROR_UNKNOWN)};
+            }
         }
     }
-    std::shared_ptr<WifiApIface> iface = newWifiApIface(br_ifname);
+
+    std::string br_ifname = kApBridgeIfacePrefix + ap_instances[0];
+    br_ifaces_ap_instances_[br_ifname] = ap_instances;
+    std::shared_ptr<WifiApIfaceRpc> iface = newWifiApIface(br_ifname, apInstanceId);
     return {iface, ndk::ScopedAStatus::ok()};
-#endif
-    return {nullptr, createWifiStatus(WifiStatusCode::ERROR_NOT_AVAILABLE)};
 }
 
 std::pair<std::vector<std::string>, ndk::ScopedAStatus> WifiChipRpc::getApIfaceNamesInternal() {
@@ -999,24 +1019,25 @@ ndk::ScopedAStatus WifiChipRpc::removeApIfaceInternal(const std::string& ifname)
     // nan/rtt objects over AP iface. But, there is no harm to do it
     // here and not make that assumption all over the place.
     invalidateAndRemoveDependencies(ifname);
-    //deleteApIface(ifname);
+    deleteApIface(ifname);
     vector<uint8_t> payload;
     ndk::ScopedAStatus status;
     if (WifiChipSerializeRemoveApIfaceReq(ifname, payload)) {
         status = SomeipMsgTransportWithReplyStatus(WIFI_CHIP_REMOVE_AP_IFACE_REQ, payload);
         if (!status.isOk())
             LOG(ERROR) << "Failed to remove AP interface " << ifname;
+
         invalidateAndClear(ap_ifaces_, iface);
+        ap_ifaces_map.erase(iface);
         for (const auto& callback : event_cb_handler_.getCallbacks()) {
             if (!callback->onIfaceRemoved(IfaceType::AP, ifname).isOk()) {
                 LOG(ERROR) << "Failed to invoke onIfaceRemoved callback";
             }
         }
-    //setActiveWlanIfaceNameProperty(getFirstActiveWlanIfaceName());
+        //setActiveWlanIfaceNameProperty(getFirstActiveWlanIfaceName());
         return ndk::ScopedAStatus::ok();
     }
     return createWifiStatus(WifiStatusCode::ERROR_UNKNOWN, "Proto message serialize or send failure");
-
 }
 
 ndk::ScopedAStatus WifiChipRpc::removeIfaceInstanceFromBridgedApIfaceInternal(
@@ -1026,24 +1047,27 @@ ndk::ScopedAStatus WifiChipRpc::removeIfaceInstanceFromBridgedApIfaceInternal(
         return createWifiStatus(WifiStatusCode::ERROR_INVALID_ARGS);
     }
     // Requires to remove one of the instance in bridge mode
-#if 0
+    vector<uint8_t> payload;
+    ndk::ScopedAStatus status;
+    if (!WifiChipSerializeRemoveIfaceInstanceFromBridgedApIfaceReq(ifname,
+        ifInstanceName, payload)) {
+        return createWifiStatus(WifiStatusCode::ERROR_UNKNOWN,
+            "Proto message serialize or send failure");
+    }
+    status = SomeipMsgTransportWithReplyStatus(
+        WIFI_CHIP_REMOVE_IFACE_INSTANCE_FROM_BRIDGED_AP_IFACE_REQ, payload);
+    if (!status.isOk()) {
+        LOG(ERROR) << "Failed to remove interface: " << ifInstanceName << " from " << ifname;
+    }
+
     for (auto const& it : br_ifaces_ap_instances_) {
         if (it.first == ifname) {
             std::vector<std::string> ap_instances = it.second;
             for (auto const& iface : ap_instances) {
                 if (iface == ifInstanceName) {
-                    if (!iface_util_->removeIfaceFromBridge(it.first, iface)) {
-                        LOG(ERROR) << "Failed to remove interface: " << ifInstanceName << " from "
-                                   << ifname;
-                        return createWifiStatus(WifiStatusCode::ERROR_NOT_AVAILABLE);
-                    }
-                    legacy_hal::wifi_error legacy_status =
-                            legacy_hal_.lock()->deleteVirtualInterface(iface);
-                    if (legacy_status != legacy_hal::WIFI_SUCCESS) {
-                        LOG(ERROR) << "Failed to del interface: " << iface << " "
-                                   << legacyErrorToString(legacy_status);
-                        return createWifiStatusFromLegacyError(legacy_status);
-                    }
+                    if (!::android::netdevice::del(ifInstanceName))
+                        LOG(INFO) << "Failed to remove veth interface " << ifInstanceName;
+
                     ap_instances.erase(
                             std::remove(ap_instances.begin(), ap_instances.end(), ifInstanceName),
                             ap_instances.end());
@@ -1055,8 +1079,7 @@ ndk::ScopedAStatus WifiChipRpc::removeIfaceInstanceFromBridgedApIfaceInternal(
         }
     }
     iface->removeInstance(ifInstanceName);
-    setActiveWlanIfaceNameProperty(getFirstActiveWlanIfaceName());
-#endif
+    //setActiveWlanIfaceNameProperty(getFirstActiveWlanIfaceName());
 
     return ndk::ScopedAStatus::ok();
 }
@@ -1150,12 +1173,11 @@ ndk::ScopedAStatus WifiChipRpc::removeP2pIfaceInternal(const std::string& ifname
 
 std::pair<std::shared_ptr<IWifiStaIface>, ndk::ScopedAStatus> WifiChipRpc::createStaIfaceInternal() {
     vector<uint8_t> payload;
-    vector<uint8_t> rsp;
     int32_t staInstanceId;
     ndk::ScopedAStatus status;
     CreateStaIfaceCfmChipParam param;
-    rsp = SomeipMsgTransportWithReplyMsg(WIFI_CHIP_CREATE_STA_IFACE_REQ, payload);
-    if (WifiChipParseCreateStaIfaceCfm(rsp.data(), rsp.size(), param)) {
+    auto rsp = SomeipMsgTransportWithReplyMsg(WIFI_CHIP_CREATE_STA_IFACE_REQ, payload);
+    if (rsp && WifiChipParseCreateStaIfaceCfm(rsp->getData(), rsp->getLength(), param)) {
         staInstanceId = param.result;
         status = WifiParam2NdkStatus(param.status);
     }
@@ -1170,7 +1192,7 @@ std::pair<std::shared_ptr<IWifiStaIface>, ndk::ScopedAStatus> WifiChipRpc::creat
     string ifname;
     ADD_INT32_TO_VECTOR(staInstanceId, payload);
     rsp = SomeipMsgTransportWithReplyMsg(WIFI_STA_IFACE_GET_NAME_REQ, payload);
-    if (WifiStaIfaceParseGetNameCfm(rsp.data(), rsp.size(), paramSta)) {
+    if (rsp && WifiStaIfaceParseGetNameCfm(rsp->getData(), rsp->getLength(), paramSta)) {
         ifname = paramSta.result;
         status = WifiParam2NdkStatus(paramSta.status);
     }
@@ -1181,8 +1203,9 @@ std::pair<std::shared_ptr<IWifiStaIface>, ndk::ScopedAStatus> WifiChipRpc::creat
     }
 
     if (!::android::netdevice::exists(ifname)) {
-        if (!::android::netdevice::add(ifname, "veth")) {
-            LOG(ERROR) << "Failed to create veth interface " << ifname;
+        //to do: need to differ kPrimaryStaVlanId or kSecondaryStaVlanId
+        if (!::android::netdevice::vlan::add(getEthIfaceName(), ifname, kPrimaryStaVlanId)) {
+            LOG(ERROR) << "Failed to create vlan interface " << ifname  << " vlan ID: " << kPrimaryStaVlanId;
             return {nullptr, createWifiStatus(WifiStatusCode::ERROR_UNKNOWN)};
         }
     }
@@ -1236,7 +1259,7 @@ ndk::ScopedAStatus WifiChipRpc::removeStaIfaceInternal(const std::string& ifname
     }
 
     if (!::android::netdevice::del(ifname)) {
-        LOG(INFO) << "Failed to remove veth interface " << ifname;
+        LOG(INFO) << "Failed to remove interface " << ifname;
     }
 
     invalidateAndClear(sta_ifaces_, iface);
@@ -1261,11 +1284,10 @@ WifiChipRpc::createRttControllerInternal(const std::shared_ptr<IWifiStaIface>& b
 std::pair<std::vector<WifiDebugRingBufferStatus>, ndk::ScopedAStatus>
 WifiChipRpc::getDebugRingBuffersStatusInternal() {
     vector<uint8_t> payload;
-    vector<uint8_t> rsp;
     GetDebugRingBuffersStatusCfmChipParam param;
 
-    rsp = SomeipMsgTransportWithReplyMsg(WIFI_CHIP_GET_DEBUG_RING_BUFFERS_STATUS_REQ, payload);
-    if (WifiChipParseGetDebugRingBuffersStatusCfm(rsp.data(), rsp.size(), param))
+    auto rsp = SomeipMsgTransportWithReplyMsg(WIFI_CHIP_GET_DEBUG_RING_BUFFERS_STATUS_REQ, payload);
+    if (rsp && WifiChipParseGetDebugRingBuffersStatusCfm(rsp->getData(), rsp->getLength(), param))
         return {param.result, WifiParam2NdkStatus(param.status)};
 
     return {std::vector<WifiDebugRingBufferStatus>(),
@@ -1321,11 +1343,10 @@ std::pair<WifiDebugHostWakeReasonStats, ndk::ScopedAStatus>
 WifiChipRpc::getDebugHostWakeReasonStatsInternal() {
 
     vector<uint8_t> payload;
-    vector<uint8_t> rsp;
     GetDebugHostWakeReasonStatsCfmChipParam param;
 
-    rsp = SomeipMsgTransportWithReplyMsg(WIFI_CHIP_GET_DEBUG_HOST_WAKE_REASON_STATS_REQ, payload);
-    if (WifiChipParseGetDebugHostWakeReasonStatsCfm(rsp.data(), rsp.size(), param))
+    auto rsp = SomeipMsgTransportWithReplyMsg(WIFI_CHIP_GET_DEBUG_HOST_WAKE_REASON_STATS_REQ, payload);
+    if (rsp && WifiChipParseGetDebugHostWakeReasonStatsCfm(rsp->getData(), rsp->getLength(), param))
         return {param.result, WifiParam2NdkStatus(param.status)};
 
     return {WifiDebugHostWakeReasonStats{}, createWifiStatus(WifiStatusCode::ERROR_NOT_SUPPORTED)};
@@ -1436,12 +1457,11 @@ std::pair<std::vector<WifiUsableChannel>, ndk::ScopedAStatus> WifiChipRpc::getUs
         WifiBand band, int32_t ifaceModeMask, int32_t filterMask) {
 
     vector<uint8_t> payload;
-    vector<uint8_t> rsp;
     GetUsableChannelsCfmChipParam param;
 
     if (WifiChipSerializeGetUsableChannelsReq(band, ifaceModeMask, filterMask, payload)) {
-        rsp = SomeipMsgTransportWithReplyMsg(WIFI_CHIP_GET_USABLE_CHANNELS_REQ, payload);
-        if (WifiChipParseGetUsableChannelsCfm(rsp.data(), rsp.size(), param))
+        auto rsp = SomeipMsgTransportWithReplyMsg(WIFI_CHIP_GET_USABLE_CHANNELS_REQ, payload);
+        if (rsp && WifiChipParseGetUsableChannelsCfm(rsp->getData(), rsp->getLength(), param))
             return {param.result, WifiParam2NdkStatus(param.status)};
     }
 
@@ -1462,12 +1482,11 @@ std::pair<std::vector<WifiRadioCombination>, ndk::ScopedAStatus>
 WifiChipRpc::getSupportedRadioCombinationsInternal() {
 
     vector<uint8_t> payload;
-    vector<uint8_t> rsp;
     GetSupportedRadioCombinationsCfmChipParam param;
     std::vector<WifiRadioCombination> aidl_combinations;
 
-    rsp = SomeipMsgTransportWithReplyMsg(WIFI_CHIP_GET_SUPPORTED_RADIO_COMBINATIONS_REQ, payload);
-    if (WifiChipParseGetSupportedRadioCombinationsCfm(rsp.data(), rsp.size(), param))
+    auto rsp = SomeipMsgTransportWithReplyMsg(WIFI_CHIP_GET_SUPPORTED_RADIO_COMBINATIONS_REQ, payload);
+    if (rsp && WifiChipParseGetSupportedRadioCombinationsCfm(rsp->getData(), rsp->getLength(), param))
         return {param.result, WifiParam2NdkStatus(param.status)};
 
     return {aidl_combinations, createWifiStatus(WifiStatusCode::ERROR_UNKNOWN)};
@@ -1476,12 +1495,11 @@ WifiChipRpc::getSupportedRadioCombinationsInternal() {
 
 std::pair<WifiChipCapabilities, ndk::ScopedAStatus> WifiChipRpc::getWifiChipCapabilitiesInternal() {
     vector<uint8_t> payload;
-    vector<uint8_t> rsp;
     GetWifiChipCapabilitiesCfmChipParam param;
     WifiChipCapabilities aidl_chip_capabilities;
 
-    rsp = SomeipMsgTransportWithReplyMsg(WIFI_CHIP_GET_WIFI_CHIP_CAPABILITIES_REQ, payload);
-    if (WifiChipParseGetWifiChipCapabilitiesCfm(rsp.data(), rsp.size(), param))
+    auto rsp = SomeipMsgTransportWithReplyMsg(WIFI_CHIP_GET_WIFI_CHIP_CAPABILITIES_REQ, payload);
+    if (rsp && WifiChipParseGetWifiChipCapabilitiesCfm(rsp->getData(), rsp->getLength(), param))
         return {param.result, WifiParam2NdkStatus(param.status)};
 
     return {aidl_chip_capabilities, createWifiStatus(WifiStatusCode::ERROR_UNKNOWN)};
@@ -1845,32 +1863,6 @@ std::string WifiChipRpc::getWlanIfaceNameWithType(IfaceType type, unsigned idx) 
     return getWlanIfaceName(idx);
 }
 
-
-
-void WifiChipRpc::deleteApIface(const std::string& if_name) {
-    if (if_name.empty()) return;
-    // delete bridged interfaces if any
-    for (auto const& it : br_ifaces_ap_instances_) {
-        if (it.first == if_name) {
-            for (auto const& iface : it.second) {
-                iface_util_->removeIfaceFromBridge(if_name, iface);
-                legacy_hal_.lock()->deleteVirtualInterface(iface);
-            }
-            iface_util_->deleteBridge(if_name);
-            br_ifaces_ap_instances_.erase(if_name);
-            // ifname is bridged AP, return here.
-            return;
-        }
-    }
-
-    // No bridged AP case, delete AP iface
-    legacy_hal::wifi_error legacy_status = legacy_hal_.lock()->deleteVirtualInterface(if_name);
-    if (legacy_status != legacy_hal::WIFI_SUCCESS) {
-        LOG(ERROR) << "Failed to remove interface: " << if_name << " "
-                   << legacyErrorToString(legacy_status);
-    }
-}
-
 bool WifiChipRpc::findUsingNameFromBridgedApInstances(const std::string& name) {
     for (auto const& it : br_ifaces_ap_instances_) {
         if (it.first == name) {
@@ -1885,6 +1877,28 @@ bool WifiChipRpc::findUsingNameFromBridgedApInstances(const std::string& name) {
     return false;
 }
 #endif
+
+void WifiChipRpc::deleteApIface(const std::string& if_name) {
+    if (if_name.empty()) return;
+    // delete bridged interfaces if any
+    for (auto const& it : br_ifaces_ap_instances_) {
+        if (it.first == if_name) {
+            for (auto const& iface : it.second) {
+                if (!::android::netdevice::del(iface))
+                    LOG(INFO) << "Failed to remove interface " << iface;
+            }
+            if (!::android::netdevice::del(if_name))
+                LOG(INFO) << "Failed to remove interface " << if_name;
+            br_ifaces_ap_instances_.erase(if_name);
+            // ifname is bridged AP, return here.
+            return;
+        }
+    }
+
+    if (!::android::netdevice::del(if_name))
+        LOG(INFO) << "Failed to remove interface " << if_name;
+
+}
 
 void WifiChipRpc::invalidateAndClearBridgedApAll() {
 #if 0
