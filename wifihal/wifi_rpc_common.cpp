@@ -17,7 +17,9 @@
 #include "wifi_status_util.h"
 
 using aidl::android::hardware::wifi::createWifiStatus;
+using aidl::android::hardware::wifi::WifiRpc;
 using aidl::android::hardware::wifi::WifiStatusCode;
+using qti::hal::rpc::Someip;
 using qti::hal::rpc::SomeipCallback;
 using qti::hal::rpc::SomeipClient;
 using qti::hal::rpc::SomeipContext;
@@ -27,11 +29,10 @@ typedef std::function<void(uint8_t*, size_t)> EventDataHandler;
 
 static std::shared_ptr<SomeipClient> client;
 
-static bool rpc_service_available = false;
 static std::vector<uint16_t> events;
 static std::map<uint16_t, EventDataHandler> event_handler_map;
 
-static WifiRpc* iwifi_rpc;
+static std::shared_ptr<WifiRpc> iwifi_rpc;
 
 static bool isEnableVerboseLog = false;
 
@@ -54,7 +55,6 @@ static void handleWifiEventSubsystemRestart(uint8_t *data, size_t length)
     } else {
          ALOGE("%s: message parse failure", __func__);
     }
-
 }
 
 static void handleWifiChipEventRaidoModeChange(uint8_t *data, size_t length)
@@ -73,9 +73,7 @@ static void handleWifiChipEventRaidoModeChange(uint8_t *data, size_t length)
     } else {
         ALOGE("%s: message parse failure", __func__);
     }
-
 }
-
 
 static void handleWifiStaIfaceEventOnBackgroundFullScanResult(uint8_t *data, size_t length)
 {
@@ -99,7 +97,6 @@ static void handleWifiStaIfaceEventOnBackgroundFullScanResult(uint8_t *data, siz
     } else {
         ALOGE("%s: message parse failure", __func__);
     }
-
 }
 
 static void handleWifiStaIfaceEventOnBackgroundScanFailure(uint8_t *data, size_t length)
@@ -204,11 +201,11 @@ static void WifiHalRpcInitEventHandler()
         &handleWifiStaIfaceEventOnRssiThresholdBreached;
 }
 
-static void WifiHalRpcAvailabilityHandler(bool available)
+static void WifiHalRpcAvailabilityHandler(int32_t service_id,
+    int32_t instance_id, bool available)
 {
-    rpc_service_available = available;
-
-    ALOGI("SOMEIP connection %s.", available ? "available" : "unavailable");
+    ALOGI("RPC service [%04x:%04x] %s.", service_id, instance_id,
+        available ? "available" : "unavailable");
 
     if (!available)
         LOG(FATAL) << "SOMEIP connection lost";
@@ -240,48 +237,6 @@ static void WifiHalRpcMessageHandler(std::shared_ptr<SomeipMessage> message)
         WifiHalRpcEventHandler(message);
 }
 
-static bool WifiHalSomeipClientInit()
-{
-    WifiHalRpcInitEventHandler();
-
-    SomeipContext context(WIFI_HAL_SERVICE_ID, WIFI_INSTANCE_ID,
-        WIFI_EVENTGROUP_ID, events);
-    SomeipCallback callback(&WifiHalRpcAvailabilityHandler, nullptr,
-        &WifiHalRpcMessageHandler);
-    context.registerCallback(callback);
-
-    client = std::make_shared<SomeipClient>(WIFI_CLIENT_APP_NAME, context);
-    if (!client)
-        return false;
-
-    return client->init();
-}
-
-static void WifiHalSomeipClientDeinit()
-{
-    if (client) {
-        client->deinit();
-        client.reset();
-    }
-
-    events.clear();
-    event_handler_map.clear();
-}
-
-static bool WifiHalSomeipClientStart()
-{
-    if (!client)
-        return false;
-
-    return client->start(true);
-}
-
-static void WifiHalSomeipClientStop()
-{
-    if (client)
-        client->stop();
-}
-
 static std::shared_ptr<SomeipMessage> WifiHalRpcSendRequestAndWaitReply(
     uint16_t method_id, const std::vector<uint8_t>& payload)
 {
@@ -296,29 +251,53 @@ ndk::ScopedAStatus WifiParam2NdkStatus(HalStatusParam& param)
     if (param.status == 0)
         return ndk::ScopedAStatus::ok();
 
-    return ndk::ScopedAStatus::fromServiceSpecificErrorWithMessage(param.status,
-                                                                   param.info.c_str());
+    return ndk::ScopedAStatus::fromServiceSpecificErrorWithMessage(
+        param.status, param.info.c_str());
 }
 
-void wifiRpc(WifiRpc* iwifi)
+std::shared_ptr<BnWifi> createWifiRpc()
 {
-    iwifi_rpc = iwifi;
+    if (iwifi_rpc) {
+        ALOGI("Wifi hal rpc already started");
+        return iwifi_rpc;
+    }
 
-    if (WifiHalSomeipClientInit())
-        WifiHalSomeipClientStart();
+    WifiHalRpcInitEventHandler();
+
+    SomeipCallback callback(&WifiHalRpcAvailabilityHandler,
+        &WifiHalRpcMessageHandler);
+    SomeipContext context(WIFI_HAL_SERVICE_ID, WIFI_INSTANCE_ID,
+        WIFI_EVENTGROUP_ID, events);
+
+    Someip::setup(callback);
+    client = std::make_shared<SomeipClient>(WIFI_CLIENT_APP_NAME, context);
+    if (!client || !client->start(true)) {
+        ALOGE("Wifi hal someip client start fail");
+        Someip::destroy();
+        return nullptr;
+    }
+
+    iwifi_rpc = ndk::SharedRefBase::make<WifiRpc>();
+
+    return iwifi_rpc;
 }
 
 void wifiRpcDeinit()
 {
-    iwifi_rpc = nullptr;
+    if (client) {
+        client->stop();
+        client->deinit();
+        client.reset();
+        Someip::destroy();
+    }
 
-    WifiHalSomeipClientStop();
-    WifiHalSomeipClientDeinit();
+    events.clear();
+    event_handler_map.clear();
 }
 
 bool isWifiSomeIPConnectionAvailable()
 {
-    return rpc_service_available;
+    return client ? client->isServiceAvailable() : false;
 }
 
 ndk::ScopedAStatus SomeipMsgTransportWithReplyStatus(uint16_t type, vector<uint8_t>& payload)

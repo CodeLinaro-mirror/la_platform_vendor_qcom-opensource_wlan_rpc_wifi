@@ -18,7 +18,6 @@
  * SPDX-License-Identifier: BSD-3-Clause-Clear
  */
 
-#include "wifi_api.h"
 #include "wifi_rpc.h"
 #include "wifi_rpc_common.h"
 
@@ -43,8 +42,8 @@ using aidl_return_util::validateAndCallWithLock;
 using aidl_sync_util::acquireGlobalLock;
 using feature_flags::WifiFeatureFlags;
 
-WifiRpc::WifiRpc():feature_flags_(std::make_shared<WifiFeatureFlags>()){
-    wifiRpc(this);
+WifiRpc::WifiRpc()
+    :feature_flags_(std::make_shared<WifiFeatureFlags>()) {
 }
 
 WifiRpc::~WifiRpc() {
@@ -259,10 +258,3 @@ int32_t WifiRpc::getChipIdFromWifiChip(std::shared_ptr<WifiChipRpc>& chip) {
 }  // namespace hardware
 }  // namespace android
 }  // namespace aidl
-
-
-std::shared_ptr<BnWifi> createWifiRpc() {
-
-    return ndk::SharedRefBase::make<aidl::android::hardware::wifi::WifiRpc>();
-
-}
