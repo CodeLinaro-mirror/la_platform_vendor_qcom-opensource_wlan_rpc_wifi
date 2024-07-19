@@ -30,6 +30,7 @@
 #include <sys/sysmacros.h>
 #include <libnetdevice/libnetdevice.h>
 #include <libnetdevice/vlan.h>
+#include <wifi_system/interface_tool.h>
 
 #include "aidl_return_util.h"
 #include "aidl_struct_util.h"
@@ -41,6 +42,7 @@
 namespace {
 using aidl::android::hardware::wifi::IfaceType;
 using aidl::android::hardware::wifi::IWifiChip;
+using ::android::wifi_system::InterfaceTool;
 using CoexRestriction = aidl::android::hardware::wifi::IWifiChip::CoexRestriction;
 using ChannelCategoryMask = aidl::android::hardware::wifi::IWifiChip::ChannelCategoryMask;
 using android::base::unique_fd;
@@ -93,6 +95,12 @@ std::shared_ptr<Iface> findUsingName(std::vector<std::shared_ptr<Iface>>& ifaces
         }
     }
     return nullptr;
+}
+
+bool setIfaceUpState(const std::string& if_name, bool request_up)
+{
+    static std::shared_ptr<InterfaceTool> iface_tool = std::make_shared<InterfaceTool>();
+    return iface_tool->SetUpState(if_name.c_str(), request_up);
 }
 
 std::string getEthIfaceName() {
@@ -821,6 +829,19 @@ ndk::ScopedAStatus WifiChipRpc::configureChipInternal(
         }
         return status;
     }
+
+    /* Chip mode re-configured, update local modes from rpc */
+    payload.clear();
+    GetAvailableModesCfmChipParam param;
+    auto rsp = SomeipMsgTransportWithReplyMsg(WIFI_CHIP_GET_AVAILABLE_MODES_REQ, payload);
+    if (rsp && WifiChipParseGetAvailableModesCfm(rsp->getData(), rsp->getLength(), param)) {
+        modes_.clear();
+        for (auto& mode : param.result)
+            modes_.push_back(mode);
+    } else {
+        LOG(ERROR) << "Failed to get available modes from rpc";
+    }
+
     for (const auto& callback : event_cb_handler_.getCallbacks()) {
         if (!callback->onChipReconfigured(mode_id).isOk()) {
             LOG(ERROR) << "Failed to invoke onChipReconfigured callback";
@@ -886,6 +907,8 @@ std::shared_ptr<WifiApIfaceRpc> WifiChipRpc::newWifiApIface(std::string& ifname,
             LOG(ERROR) << "Failed to create vlan interface " << ifname << " vlan ID: " << kChmBrApVlanId;
 	    return nullptr;
         }
+        if (!setIfaceUpState(ifname, true))
+            LOG(ERROR) << "Failed to up interface " << ifname;
     }
 
     std::shared_ptr<WifiApIfaceRpc> iface =
@@ -984,6 +1007,8 @@ WifiChipRpc::createBridgedApIfaceInternal() {
                 LOG(ERROR) << "Failed to create veth interface " << instance;
                 return {nullptr, createWifiStatus(WifiStatusCode::ERROR_UNKNOWN)};
             }
+            if (!setIfaceUpState(instance, true))
+                LOG(ERROR) << "Failed to up interface " << instance;
         }
     }
 
@@ -1884,9 +1909,13 @@ void WifiChipRpc::deleteApIface(const std::string& if_name) {
     for (auto const& it : br_ifaces_ap_instances_) {
         if (it.first == if_name) {
             for (auto const& iface : it.second) {
+                if (!setIfaceUpState(iface, false))
+                    LOG(INFO) << "Failed to down interface " << iface;
                 if (!::android::netdevice::del(iface))
                     LOG(INFO) << "Failed to remove interface " << iface;
             }
+            if (!setIfaceUpState(if_name, false))
+                LOG(INFO) << "Failed to down interface " << if_name;
             if (!::android::netdevice::del(if_name))
                 LOG(INFO) << "Failed to remove interface " << if_name;
             br_ifaces_ap_instances_.erase(if_name);
@@ -1895,6 +1924,8 @@ void WifiChipRpc::deleteApIface(const std::string& if_name) {
         }
     }
 
+    if (!setIfaceUpState(if_name, false))
+        LOG(INFO) << "Failed to down interface " << if_name;
     if (!::android::netdevice::del(if_name))
         LOG(INFO) << "Failed to remove interface " << if_name;
 
