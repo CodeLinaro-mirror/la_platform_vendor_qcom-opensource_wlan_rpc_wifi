@@ -46,6 +46,7 @@ cc_library_shared {
         "libbinder_ndk",
         "liblog",
         "libutils",
+        "libcutils",
         "libprotobuf-cpp-lite",
         "libqti_someip_util",
         "libqti_wifi_nlmsgInfo_message",

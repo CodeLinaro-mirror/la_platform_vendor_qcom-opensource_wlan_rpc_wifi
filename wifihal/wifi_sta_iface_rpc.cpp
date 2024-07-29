@@ -234,12 +234,11 @@ ndk::ScopedAStatus WifiStaIfaceRpc::registerEventCallbackInternal(
 std::pair<int32_t, ndk::ScopedAStatus> WifiStaIfaceRpc::getFeatureSetInternal() {
 
     vector<uint8_t> payload;
-    vector<uint8_t> rsp;
     GetFeatureSetCfmStaIfaceParam param;
 
     ADD_INT32_TO_VECTOR(staInstanceId_, payload);
-    rsp = SomeipMsgTransportWithReplyMsg(WIFI_STA_IFACE_GET_FEATURE_SET_REQ, payload);
-    if (WifiStaIfaceParseGetFeatureSetCfm(rsp.data(), rsp.size(), param))
+    auto rsp = SomeipMsgTransportWithReplyMsg(WIFI_STA_IFACE_GET_FEATURE_SET_REQ, payload);
+    if (rsp && WifiStaIfaceParseGetFeatureSetCfm(rsp->getData(), rsp->getLength(), param))
         return {param.result, WifiParam2NdkStatus(param.status)};
 
     return {0, createWifiStatus(WifiStatusCode::ERROR_UNKNOWN)};
@@ -249,12 +248,11 @@ std::pair<StaApfPacketFilterCapabilities, ndk::ScopedAStatus>
 WifiStaIfaceRpc::getApfPacketFilterCapabilitiesInternal() {
 
     vector<uint8_t> payload;
-    vector<uint8_t> rsp;
     GetApfPacketFilterCapabilitiesCfmStaIfaceParam param;
 
     ADD_INT32_TO_VECTOR(staInstanceId_, payload);
-    rsp = SomeipMsgTransportWithReplyMsg(WIFI_STA_IFACE_GET_APF_PACKET_FILTER_CAPABILITIES_REQ, payload);
-    if (WifiStaIfaceParseGetApfPacketFilterCapabilitiesCfm(rsp.data(), rsp.size(), param)) {
+    auto rsp = SomeipMsgTransportWithReplyMsg(WIFI_STA_IFACE_GET_APF_PACKET_FILTER_CAPABILITIES_REQ, payload);
+    if (rsp && WifiStaIfaceParseGetApfPacketFilterCapabilitiesCfm(rsp->getData(), rsp->getLength(), param)) {
         return {param.result, WifiParam2NdkStatus(param.status)};
     }
 
@@ -277,12 +275,11 @@ std::pair<std::vector<uint8_t>, ndk::ScopedAStatus>
 WifiStaIfaceRpc::readApfPacketFilterDataInternal() {
 
     vector<uint8_t> payload;
-    vector<uint8_t> rsp;
     ReadApfPacketFilterDataCfmStaIfaceParam param;
 
     ADD_INT32_TO_VECTOR(staInstanceId_, payload);
-    rsp = SomeipMsgTransportWithReplyMsg(WIFI_STA_IFACE_READ_APF_PACKET_FILTER_DATA_REQ, payload);
-    if (WifiStaIfaceParseReadApfPacketFilterDataCfm(rsp.data(), rsp.size(), param))
+    auto rsp = SomeipMsgTransportWithReplyMsg(WIFI_STA_IFACE_READ_APF_PACKET_FILTER_DATA_REQ, payload);
+    if (rsp && WifiStaIfaceParseReadApfPacketFilterDataCfm(rsp->getData(), rsp->getLength(), param))
         return {param.result, WifiParam2NdkStatus(param.status)};
 
     return {std::vector<uint8_t>(),  createWifiStatus(WifiStatusCode::ERROR_UNKNOWN)};
@@ -292,12 +289,11 @@ std::pair<StaBackgroundScanCapabilities, ndk::ScopedAStatus>
 WifiStaIfaceRpc::getBackgroundScanCapabilitiesInternal() {
 
     vector<uint8_t> payload;
-    vector<uint8_t> rsp;
     GetBackgroundScanCapabilitiesCfmStaIfaceParam param;
 
     ADD_INT32_TO_VECTOR(staInstanceId_, payload);
-    rsp = SomeipMsgTransportWithReplyMsg(WIFI_STA_IFACE_GET_BACKGROUND_SCAN_CAPABILITIES_REQ, payload);
-    if (WifiStaIfaceParseGetBackgroundScanCapabilitiesCfm(rsp.data(), rsp.size(), param))
+    auto rsp = SomeipMsgTransportWithReplyMsg(WIFI_STA_IFACE_GET_BACKGROUND_SCAN_CAPABILITIES_REQ, payload);
+    if (rsp && WifiStaIfaceParseGetBackgroundScanCapabilitiesCfm(rsp->getData(), rsp->getLength(), param))
         return {param.result, WifiParam2NdkStatus(param.status)};
 
     return {StaBackgroundScanCapabilities{}, createWifiStatus(WifiStatusCode::ERROR_UNKNOWN)};
@@ -364,12 +360,11 @@ ndk::ScopedAStatus WifiStaIfaceRpc::disableLinkLayerStatsCollectionInternal() {
 std::pair<StaLinkLayerStats, ndk::ScopedAStatus> WifiStaIfaceRpc::getLinkLayerStatsInternal() {
 
     vector<uint8_t> payload;
-    vector<uint8_t> rsp;
     GetLinkLayerStatsCfmStaIfaceParam param;
-    
     ADD_INT32_TO_VECTOR(staInstanceId_, payload);
-    rsp = SomeipMsgTransportWithReplyMsg(WIFI_STA_IFACE_GET_LINK_LAYER_STATS_REQ, payload);
-    if (WifiStaIfaceParseGetLinkLayerStatsCfm(rsp.data(), rsp.size(), param))
+
+    auto rsp = SomeipMsgTransportWithReplyMsg(WIFI_STA_IFACE_GET_LINK_LAYER_STATS_REQ, payload);
+    if (rsp && WifiStaIfaceParseGetLinkLayerStatsCfm(rsp->getData(), rsp->getLength(), param))
         return {param.result, WifiParam2NdkStatus(param.status)};
 
     return {StaLinkLayerStats{}, createWifiStatus(WifiStatusCode::ERROR_UNKNOWN)};
@@ -410,12 +405,11 @@ std::pair<StaRoamingCapabilities, ndk::ScopedAStatus>
 WifiStaIfaceRpc::getRoamingCapabilitiesInternal() {
 
     vector<uint8_t> payload;
-    vector<uint8_t> rsp;
     GetRoamingCapabilitiesCfmStaIfaceParam param;
 
     ADD_INT32_TO_VECTOR(staInstanceId_, payload);
-    rsp = SomeipMsgTransportWithReplyMsg(WIFI_STA_IFACE_GET_ROAMING_CAPABILITIES_REQ, payload);
-    if (WifiStaIfaceParseGetRoamingCapabilitiesCfm(rsp.data(), rsp.size(), param))
+    auto rsp = SomeipMsgTransportWithReplyMsg(WIFI_STA_IFACE_GET_ROAMING_CAPABILITIES_REQ, payload);
+    if (rsp && WifiStaIfaceParseGetRoamingCapabilitiesCfm(rsp->getData(), rsp->getLength(), param))
         return {param.result, WifiParam2NdkStatus(param.status)};
 
     return {StaRoamingCapabilities{}, createWifiStatus(WifiStatusCode::ERROR_UNKNOWN)};
@@ -509,12 +503,11 @@ std::pair<std::vector<WifiDebugTxPacketFateReport>, ndk::ScopedAStatus>
 WifiStaIfaceRpc::getDebugTxPacketFatesInternal() {
 
     vector<uint8_t> payload;
-    vector<uint8_t> rsp;
     GetDebugTxPacketFatesCfmStaIfaceParam param;
 
     ADD_INT32_TO_VECTOR(staInstanceId_, payload);
-    rsp = SomeipMsgTransportWithReplyMsg(WIFI_STA_IFACE_GET_DEBUG_TX_PACKET_FATES_REQ, payload);
-    if (WifiStaIfaceParseGetDebugTxPacketFatesCfm(rsp.data(), rsp.size(), param))
+    auto rsp = SomeipMsgTransportWithReplyMsg(WIFI_STA_IFACE_GET_DEBUG_TX_PACKET_FATES_REQ, payload);
+    if (rsp && WifiStaIfaceParseGetDebugTxPacketFatesCfm(rsp->getData(), rsp->getLength(), param))
         return {param.result, WifiParam2NdkStatus(param.status)};
 
 
@@ -526,12 +519,11 @@ std::pair<std::vector<WifiDebugRxPacketFateReport>, ndk::ScopedAStatus>
 WifiStaIfaceRpc::getDebugRxPacketFatesInternal() {
 
     vector<uint8_t> payload;
-    vector<uint8_t> rsp;
     GetDebugRxPacketFatesCfmStaIfaceParam param;
 
     ADD_INT32_TO_VECTOR(staInstanceId_, payload);
-    rsp = SomeipMsgTransportWithReplyMsg(WIFI_STA_IFACE_GET_DEBUG_RX_PACKET_FATES_REQ, payload);
-    if (WifiStaIfaceParseGetDebugRxPacketFatesCfm(rsp.data(), rsp.size(), param))
+    auto rsp = SomeipMsgTransportWithReplyMsg(WIFI_STA_IFACE_GET_DEBUG_RX_PACKET_FATES_REQ, payload);
+    if (rsp && WifiStaIfaceParseGetDebugRxPacketFatesCfm(rsp->getData(), rsp->getLength(), param))
         return {param.result, WifiParam2NdkStatus(param.status)};
 
     return {std::vector<WifiDebugRxPacketFateReport>(),
@@ -556,12 +548,11 @@ ndk::ScopedAStatus WifiStaIfaceRpc::setMacAddressInternal(const std::array<uint8
 std::pair<std::array<uint8_t, 6>, ndk::ScopedAStatus> WifiStaIfaceRpc::getFactoryMacAddressInternal() {
 
     vector<uint8_t> payload;
-    vector<uint8_t> rsp;
     GetFactoryMacAddressCfmStaIfaceParam param;
 
     ADD_INT32_TO_VECTOR(staInstanceId_, payload);
-    rsp = SomeipMsgTransportWithReplyMsg(WIFI_STA_IFACE_GET_FACTORY_MAC_ADDRESS_REQ, payload);
-    if (WifiStaIfaceParseGetFactoryMacAddressCfm(rsp.data(), rsp.size(), param)) {
+    auto rsp = SomeipMsgTransportWithReplyMsg(WIFI_STA_IFACE_GET_FACTORY_MAC_ADDRESS_REQ, payload);
+    if (rsp && WifiStaIfaceParseGetFactoryMacAddressCfm(rsp->getData(), rsp->getLength(), param)) {
         return {param.result, WifiParam2NdkStatus(param.status)};
     }
 
