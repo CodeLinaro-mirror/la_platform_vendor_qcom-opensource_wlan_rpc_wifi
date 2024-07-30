@@ -243,7 +243,10 @@ static std::shared_ptr<SomeipMessage> WifiHalRpcSendRequestAndWaitReply(
     if (!client)
         return nullptr;
 
-    return client->sendRequestAndWaitForReply(method_id, payload);
+    auto request = std::make_shared<SomeipMessage>(
+        SomeipMessage::createRequest(WIFI_HAL_SERVICE_ID, WIFI_INSTANCE_ID,
+            method_id, payload, true));
+    return client->sendRequestAndWaitForReply(request);
 }
 
 ndk::ScopedAStatus WifiParam2NdkStatus(HalStatusParam& param)
