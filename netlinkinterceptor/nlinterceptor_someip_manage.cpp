@@ -5,6 +5,7 @@
 #include <android-base/logging.h>
 #include <utils/Log.h>
 #include <thread>
+#include <cutils/properties.h>
 #include "nlinterceptor_someip_manage.h"
 #include "someip_api.h"
 
@@ -31,7 +32,7 @@ enum class RpcState {STOPPED, STARTED, AVAILABLE};
 RpcState state_ = RpcState::STOPPED;
 
 //map remote netlink socket pid to its nlmsg recevie queue
-static map<LibInterceptedSocket, queue<vector<uint8_t>>*> maps;
+static map<LibInterceptedSocket, std::shared_ptr<SomeipPayloadQueue>> maps;
 
 static vector<uint8_t>  array2vector(uint8_t* data, size_t length)
 {
@@ -56,13 +57,13 @@ static void handleExtractAsyncMessage(uint8_t *data, size_t length)
         auto socketIt = maps.find(socket);
         if (socketIt != maps.end()) {
             auto& nlmsgQueue = socketIt->second;
-            nlmsgQueue->push(msgInfo.nlmsg);
-        } else { 
-            ALOGE("%s: not found msg queue for nlSocket(nlfamily： %d, pid: %d)", 
-                  __func__, msgInfo.nlFamily, msgInfo.pid);
+            nlmsgQueue->push(std::make_shared<std::vector<uint8_t>>(msgInfo.nlmsg));
+        } else {
+            ALOGE("%s: not found msg queue for nlSocket(nlfamily： %u, pid: %u)",
+                  __func__, uint32_t(msgInfo.nlFamily), uint32_t(msgInfo.pid));
         }
     }
-		
+
 }
 
 static void  print_someip_info(uint16_t methodID,  uint8_t* data,  size_t length)
@@ -70,7 +71,7 @@ static void  print_someip_info(uint16_t methodID,  uint8_t* data,  size_t length
     ALOGD("%s: SOME/IP message methodID: 0x%0x, payload length: %d", __func__, methodID, length);
 }
 
-static uint16_t s_interceptor_event_id[INTERCEPTOR_EVENT_COUNT] = 
+static uint16_t s_interceptor_event_id[INTERCEPTOR_EVENT_COUNT] =
                                { INTERCEPTOR_ON_RECEIVE_RESPONSE_IND, INTERCEPTOR_ON_RECEIVE_SUBCRIBLE_IND };
 
 static void interceptorSomeipDataCallback(uint16_t message_type, uint8_t *data, size_t length)
@@ -114,15 +115,17 @@ static void interceptorConnectionAvailableCallback(bool available)
 {
 
    if (available) {
-       ALOGI("interceptor connection is available.");
+       ALOGI("SOMEIP connection available.");
+       property_set("ctl.start", "wificond");
        if (state_ == RpcState::STARTED) {
            state_ = RpcState::AVAILABLE;
        }
     } else {
-       ALOGI("interceptor connection is unavailable.");
+       ALOGI("SOMEIP connection unavailable.");
        if (state_ == RpcState::AVAILABLE) {
            state_ = RpcState::STOPPED;
-           LOG(FATAL) << "interceptor connection: available --> unavailable";
+           property_set("ctl.stop", "wificond");
+           LOG(FATAL) << "stop wificond, SOMEIP connection lost";
        }
     }
 
@@ -143,7 +146,7 @@ static void initRegisterInfo(SomeipRegisterInfo& registerInfo)
     registerInfo.availableCallback = interceptorConnectionAvailableCallback;
 }
 
-static bool interceptorOpenSomeIp()
+static void interceptorSomeIpThreadCreate()
 {
     SomeipRegisterInfo registerInfo;
 
@@ -151,39 +154,9 @@ static bool interceptorOpenSomeIp()
 
     someip_init(&registerInfo);
 
-    return someip_open();
-}
+    someip_open();
 
-static void interceptorSomeIpThreadCreate()
-{
-    uint32_t timeout_in_sec = 1;
-    uint32_t total_timeout = 0;
-    do
-    {
-        if (interceptorOpenSomeIp())
-        {
-            /* Succeed to open someip */
-            break;
-        }
-        else
-        {
-            ALOGE("%s: fail to open someip", __func__);
-            /* Start someip every 1 second, until timeout occurs */
-            if (total_timeout < MAX_SOMEIP_START_TIMEOUT_IN_SEC)
-            {
-                sleep(timeout_in_sec);
-                total_timeout += timeout_in_sec;
-            }
-            else
-            {
-                /* Fail to start someip in timeout */
-                ALOGE("%s: fail to start someip in %d sec", __func__, total_timeout);
-                break;
-            }
-        }
-
-    }
-    while (1);
+    ALOGE("SOMEIP application died");
 }
 
 void nlinterceptorRpcInit()
@@ -208,7 +181,7 @@ void nlinterceptorRpcDeinit()
     state_ = RpcState::STOPPED;
 
     maps.clear();
-	
+
 }
 
 bool isConnectionAvailableOverPolling()
@@ -217,23 +190,28 @@ bool isConnectionAvailableOverPolling()
     uint32_t wait_interval_sec = 1;
     while (total_wait_sec < (MAX_WAIT_CONNECT_AVAILABLE_SEC + 1)) {
         if (state_ == RpcState::AVAILABLE) {
-            ALOGD("Interceptor connection is available after sec %u", total_wait_sec);
+            ALOGD("SOMEIP connection available after sec %u", total_wait_sec);
             return true;
         }
 
-	sleep(wait_interval_sec);
+        sleep(wait_interval_sec);
 
-	total_wait_sec += wait_interval_sec;
+        total_wait_sec += wait_interval_sec;
 
     }
 
-    ALOGE("Interceptor waiting connection is timeout after sec %u", MAX_WAIT_CONNECT_AVAILABLE_SEC);
+    ALOGE("SOMEIP connection timeout after sec %u", MAX_WAIT_CONNECT_AVAILABLE_SEC);
     return false;
 }
 
-void registerRemoteSocket(int32_t nlFamily, int32_t pid, queue<vector<uint8_t>>* nlmsgFromRemoteQueue)
+void registerRemoteSocket(int32_t nlFamily, int32_t pid, std::shared_ptr<SomeipPayloadQueue> nlmsgFromRemoteQueue)
 {
-    maps.emplace(LibInterceptedSocket(nlFamily, pid), nlmsgFromRemoteQueue);
+    //if key of maps is the same, overwrite the value stored in map.
+    //remote side will not create socket after already creating two sockets.
+    //that means local side will always maintain two remote pid and two queues.
+    //once wificond restarts, need to overwrite the nlmsgFromRemoteQueue stored in maps
+    //since LibInterceptedSocket(nlFamily, pid) is the same.
+    maps[LibInterceptedSocket(nlFamily, pid)] = nlmsgFromRemoteQueue;
 }
 
 bool SomeipMsgTransportWithoutReply(uint16_t type, vector<uint8_t>& payload)
@@ -248,7 +226,7 @@ bool SomeipMsgTransportWithoutReply(uint16_t type, vector<uint8_t>& payload)
 
 }
 
-vector<uint8_t> SomeipMsgTransportWithReplyMsg(uint16_t type, vector<uint8_t>& payload)
+std::pair<vector<uint8_t>, bool> SomeipMsgTransportWithReplyMsg(uint16_t type, vector<uint8_t>& payload)
 {
 
     if (isEnableVerboseLog) {
@@ -267,12 +245,12 @@ vector<uint8_t> SomeipMsgTransportWithReplyMsg(uint16_t type, vector<uint8_t>& p
 
         if (condition.wait_until(reply_lock, elapsed) == std::cv_status::timeout) {
                ALOGE("timeout occurs while waiting for SOME/IP response message 0x%0x", type);
-               return (vector<uint8_t>());
+               return {vector<uint8_t>(), false};
         }
 
-        return replyMsg;
+        return {replyMsg, true};
     } else {
             ALOGE("send SOME/IP message 0x%x fail", type);
-            return (vector<uint8_t>());
+            return {vector<uint8_t>(), false};
     }
 }
