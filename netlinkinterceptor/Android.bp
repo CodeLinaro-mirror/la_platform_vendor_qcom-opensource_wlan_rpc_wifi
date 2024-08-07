@@ -48,7 +48,9 @@ cc_library_shared {
         "libutils",
         "libcutils",
         "libprotobuf-cpp-lite",
+        "libqti_rpc_common_util",
         "libqti_someip_util",
+        "libvsomeip3",
         "libqti_wifi_nlmsgInfo_message",
     ],
     static_libs: [

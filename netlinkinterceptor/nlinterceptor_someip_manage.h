@@ -3,6 +3,8 @@
  * SPDX-License-Identifier: BSD-3-Clause-Clear
  */
 
+#pragma once
+
 #include <unistd.h>
 #include <string>
 #include <array>
@@ -10,6 +12,8 @@
 #include <queue>
 #include <map>
 #include <utility>
+
+#include <someip_util.h>
 
 #include "interceptor_msg.h"
 #include "interceptor_msg_common.h"
@@ -39,5 +43,4 @@ void registerRemoteSocket(int32_t nlFamily, int32_t pid, std::shared_ptr<SomeipP
 
 bool SomeipMsgTransportWithoutReply(uint16_t type, vector<uint8_t>& payload);
 
-std::pair<vector<uint8_t>, bool> SomeipMsgTransportWithReplyMsg(uint16_t type, vector<uint8_t>& payload);
-
+std::shared_ptr<qti::hal::rpc::SomeipMessage> SomeipMsgTransportWithReplyMsg(uint16_t type, vector<uint8_t>& payload);

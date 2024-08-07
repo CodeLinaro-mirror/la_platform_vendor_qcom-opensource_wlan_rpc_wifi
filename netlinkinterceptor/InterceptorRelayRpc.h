@@ -28,25 +28,11 @@
 #include <mutex>
 #include <thread>
 
+#include <message_queue.h>
+
 namespace android::nlinterceptor {
 
-class SomeipPayloadQueue {
-  public:
-    SomeipPayloadQueue() {};
-    ~SomeipPayloadQueue() {};
-
-    std::unique_lock<std::recursive_mutex> acquireLock();
-
-    void push(std::shared_ptr<std::vector<uint8_t>>);
-    void pop();
-    std::shared_ptr<std::vector<uint8_t>> front();
-    bool empty();
-    void clear();
-
-  private:
-    std::recursive_mutex mutex_;
-    std::queue<std::shared_ptr<std::vector<uint8_t>>> queue_;
-};
+typedef MessageQueue<std::shared_ptr<std::vector<uint8_t>>> SomeipPayloadQueue;
 
 class InterceptorRelayRpc {
    public:
