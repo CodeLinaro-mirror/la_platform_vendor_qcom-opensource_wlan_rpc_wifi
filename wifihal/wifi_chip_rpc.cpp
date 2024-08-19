@@ -1206,7 +1206,7 @@ std::pair<std::shared_ptr<IWifiStaIface>, ndk::ScopedAStatus> WifiChipRpc::creat
         staInstanceId = param.result;
         status = WifiParam2NdkStatus(param.status);
     }
-    LOG(INFO) << "createStaIface return InstanceId 0x%0x" << staInstanceId;
+    LOG(DEBUG) << "createStaIface return InstanceId 0x" << std::hex << staInstanceId;
 
     if (!status.isOk()) {
         LOG(ERROR) << "Failed to createStaIface ";
@@ -1228,9 +1228,9 @@ std::pair<std::shared_ptr<IWifiStaIface>, ndk::ScopedAStatus> WifiChipRpc::creat
     }
 
     if (!::android::netdevice::exists(ifname)) {
-        //to do: need to differ kPrimaryStaVlanId or kSecondaryStaVlanId
-        if (!::android::netdevice::vlan::add(getEthIfaceName(), ifname, kPrimaryStaVlanId)) {
-            LOG(ERROR) << "Failed to create vlan interface " << ifname  << " vlan ID: " << kPrimaryStaVlanId;
+        uint16_t staVlanId = ifname == "wlan0" ? kPrimaryStaVlanId : kSecondaryStaVlanId;
+        if (!::android::netdevice::vlan::add(getEthIfaceName(), ifname, staVlanId)) {
+            LOG(ERROR) << "Failed to create vlan interface " << ifname  << " vlan ID: " << staVlanId;
             return {nullptr, createWifiStatus(WifiStatusCode::ERROR_UNKNOWN)};
         }
     }
