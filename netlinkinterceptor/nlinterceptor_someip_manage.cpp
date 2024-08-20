@@ -133,16 +133,28 @@ void registerRemoteSocket(int32_t nlFamily, int32_t pid, std::shared_ptr<SomeipP
 
 bool SomeipMsgTransportWithoutReply(uint16_t type, vector<uint8_t>& payload)
 {
+    if (!client)
+        return false;
+
     ALOGD("Send request method: 0x%4x length: %d", type, payload.size());
 
-    return client ? client->sendRequest(type, payload) : false;
+    auto request = std::make_shared<SomeipMessage>(
+        SomeipMessage::createRequest(WIFI_COND_SERVICE_ID,
+            INTERCEPTOR_INSTANCE_ID, type, payload, true));
+    return client->sendMessage(request);
 }
 
 std::shared_ptr<SomeipMessage> SomeipMsgTransportWithReplyMsg(uint16_t type, vector<uint8_t>& payload)
 {
+    if (!client)
+        return nullptr;
+
     ALOGD("Send request method: 0x%4x length: %d", type, payload.size());
 
-    auto reply = client ? client->sendRequestAndWaitForReply(type, payload) : nullptr;
+    auto request = std::make_shared<SomeipMessage>(
+        SomeipMessage::createRequest(WIFI_COND_SERVICE_ID,
+            INTERCEPTOR_INSTANCE_ID, type, payload, true));
+    auto reply = client->sendRequestAndWaitForReply(request);
 
     if (reply)
         ALOGD("Recv response method: 0x%04x length: %d", reply->getMethodId(), reply->getLength());
