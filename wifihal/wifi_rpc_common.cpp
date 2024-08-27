@@ -12,6 +12,7 @@
 #include <unistd.h>
 
 #include "wifi_api.h"
+#include "wifi_rpc.h"
 #include "wifi_rpc_common.h"
 #include "wifi_service_someip_def.h"
 #include "wifi_status_util.h"
@@ -237,18 +238,6 @@ static void WifiHalRpcMessageHandler(std::shared_ptr<SomeipMessage> message)
         WifiHalRpcEventHandler(message);
 }
 
-static std::shared_ptr<SomeipMessage> WifiHalRpcSendRequestAndWaitReply(
-    uint16_t method_id, const std::vector<uint8_t>& payload)
-{
-    if (!client)
-        return nullptr;
-
-    auto request = std::make_shared<SomeipMessage>(
-        SomeipMessage::createRequest(WIFI_HAL_SERVICE_ID, WIFI_INSTANCE_ID,
-            method_id, payload, true));
-    return client->sendRequestAndWaitForReply(request);
-}
-
 ndk::ScopedAStatus WifiParam2NdkStatus(HalStatusParam& param)
 {
     if (param.status == 0)
@@ -303,12 +292,12 @@ bool isWifiSomeIPConnectionAvailable()
     return client ? client->isServiceAvailable() : false;
 }
 
-ndk::ScopedAStatus SomeipMsgTransportWithReplyStatus(uint16_t type, vector<uint8_t>& payload)
+ndk::ScopedAStatus SomeipMsgTransportWithReplyStatus(uint16_t type, vector<uint8_t>& payload, uint32_t timeout)
 {
     if (isEnableVerboseLog)
         print_someip_info(type, payload.data(), payload.size());
 
-    auto resp = WifiHalRpcSendRequestAndWaitReply(type, payload);
+    auto resp = SomeipMsgTransportWithReplyMsg(type, payload, timeout);
     if (!resp)
         return createWifiStatus(WifiStatusCode::ERROR_UNKNOWN,
             "no someip response message received");
@@ -321,14 +310,17 @@ ndk::ScopedAStatus SomeipMsgTransportWithReplyStatus(uint16_t type, vector<uint8
     return WifiParam2NdkStatus(param);
 }
 
-std::shared_ptr<SomeipMessage> SomeipMsgTransportWithReplyMsg(uint16_t type, vector<uint8_t>& payload)
+std::shared_ptr<SomeipMessage> SomeipMsgTransportWithReplyMsg(uint16_t type, vector<uint8_t>& payload, uint32_t timeout)
 {
     if (isEnableVerboseLog)
         print_someip_info(type, payload.data(), payload.size());
 
-    auto resp = WifiHalRpcSendRequestAndWaitReply(type, payload);
-    if (!resp)
+    auto request = std::make_shared<SomeipMessage>(
+        SomeipMessage::createRequest(WIFI_HAL_SERVICE_ID, WIFI_INSTANCE_ID,
+            type, payload, true));
+    auto response = client->sendRequestAndWaitForReply(request, timeout);
+    if (!response)
         ALOGE("no someip response message %04x received", type);
 
-    return resp;
+    return response;
 }

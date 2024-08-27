@@ -64,8 +64,6 @@ class WifiRpc : public BnWifi {
                                std::shared_ptr<IWifiChip>* _aidl_return) override;
     binder_status_t dump(int fd, const char** args, uint32_t numArgs) override;
 
-    static std::shared_ptr<BnWifi> createWifiRpc();
-
     //SubsystemRestart callback will be invoked out side of this class
     std::set<std::shared_ptr<IWifiEventCallback>> getEventCallbacks();
 

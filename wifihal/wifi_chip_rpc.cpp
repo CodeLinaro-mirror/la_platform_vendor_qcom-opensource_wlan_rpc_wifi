@@ -62,8 +62,11 @@ constexpr uint16_t kSecondaryStaVlanId = 42;
 constexpr uint16_t kChmBrApVlanId = 43;
 constexpr uint16_t kCemBrApVlanId = 47;
 
+void deleteInterface(const std::string& ifname);
+
 template <typename Iface>
 void invalidateAndClear(std::vector<std::shared_ptr<Iface>>& ifaces, std::shared_ptr<Iface> iface) {
+    deleteInterface(iface->getName());
     iface->invalidate();
     ifaces.erase(std::remove(ifaces.begin(), ifaces.end(), iface), ifaces.end());
 }
@@ -71,6 +74,7 @@ void invalidateAndClear(std::vector<std::shared_ptr<Iface>>& ifaces, std::shared
 template <typename Iface>
 void invalidateAndClearAll(std::vector<std::shared_ptr<Iface>>& ifaces) {
     for (const auto& iface : ifaces) {
+        deleteInterface(iface->getName());
         iface->invalidate();
     }
     ifaces.clear();
@@ -108,6 +112,39 @@ std::string getEthIfaceName() {
     std::array<char, PROPERTY_VALUE_MAX> buffer;
     property_get("persist.vendor.wlan.vlan.on", buffer.data(), defaultEthInfNameForVlanCreation);
     return buffer.data();
+}
+
+bool createInterface(const std::string& ifname, uint16_t vlanId = 0) {
+    if (!::android::netdevice::exists(ifname)) {
+        if (vlanId > 0) {
+            //create vlan interface
+            LOG(INFO) << "Create vlan interface " << ifname << " with vlan ID " << vlanId;
+            if (!::android::netdevice::vlan::add(getEthIfaceName(), ifname, vlanId)) {
+                LOG(ERROR) << "Failed to create vlan interface " << ifname;
+                return false;
+            }
+        } else {
+            LOG(INFO) << "Create veth interface " << ifname;
+            if (!::android::netdevice::add(ifname, "veth")) {
+                LOG(ERROR) << "Failed to create veth interface " << ifname;
+                return false;
+            }
+        }
+    }
+
+    if (!setIfaceUpState(ifname, true))
+        LOG(ERROR) << "Failed to up interface " << ifname;
+
+    return true;
+}
+
+void deleteInterface(const std::string& ifname) {
+    if (::android::netdevice::exists(ifname)) {
+        setIfaceUpState(ifname, false);
+        LOG(INFO) << "Remove interface " << ifname;
+        if (!::android::netdevice::del(ifname))
+            LOG(INFO) << "Failed to remove interface " << ifname;
+    }
 }
 
 std::string getWlanIfaceName(unsigned idx) {
@@ -901,15 +938,8 @@ std::shared_ptr<WifiApIfaceRpc> WifiChipRpc::newWifiApIface(std::string& ifname,
         }
     }
 
-    if (!::android::netdevice::exists(ifname)) {
-        //To do: need to set a property to differ kChmBrApVlanId or kCemBrApVlanId
-        if (!::android::netdevice::vlan::add(getEthIfaceName(), ifname, kChmBrApVlanId)) {
-            LOG(ERROR) << "Failed to create vlan interface " << ifname << " vlan ID: " << kChmBrApVlanId;
-	    return nullptr;
-        }
-        if (!setIfaceUpState(ifname, true))
-            LOG(ERROR) << "Failed to up interface " << ifname;
-    }
+    if (!createInterface(ifname, kChmBrApVlanId))
+        return nullptr;
 
     std::shared_ptr<WifiApIfaceRpc> iface =
         ndk::SharedRefBase::make<WifiApIfaceRpc>(ifname, ap_instances, apInstanceId);
@@ -1002,14 +1032,8 @@ WifiChipRpc::createBridgedApIfaceInternal() {
     }
 
     for (auto const& instance : ap_instances) {
-        if (!::android::netdevice::exists(instance)) {
-            if (!::android::netdevice::add(instance, "veth")) {
-                LOG(ERROR) << "Failed to create veth interface " << instance;
-                return {nullptr, createWifiStatus(WifiStatusCode::ERROR_UNKNOWN)};
-            }
-            if (!setIfaceUpState(instance, true))
-                LOG(ERROR) << "Failed to up interface " << instance;
-        }
+        if (!createInterface(instance))
+            return {nullptr, createWifiStatus(WifiStatusCode::ERROR_UNKNOWN)};
     }
 
     std::string br_ifname = kApBridgeIfacePrefix + ap_instances[0];
@@ -1039,30 +1063,32 @@ ndk::ScopedAStatus WifiChipRpc::removeApIfaceInternal(const std::string& ifname)
     if (!iface.get()) {
         return createWifiStatus(WifiStatusCode::ERROR_INVALID_ARGS);
     }
+
+    vector<uint8_t> payload;
+    if (WifiChipSerializeRemoveApIfaceReq(ifname, payload)) {
+        //Reset timeout value for bridged AP, as rpc need more time to clear bridged AP.
+        uint32_t timeout = br_ifaces_ap_instances_.count(ifname) ? 2500 : 500;
+        auto status = SomeipMsgTransportWithReplyStatus(WIFI_CHIP_REMOVE_AP_IFACE_REQ, payload, timeout);
+        if (!status.isOk())
+            LOG(ERROR) << "RPC failed to remove AP interface " << ifname;
+    }
+
     // Invalidate & remove any dependent objects first.
     // Note: This is probably not required because we never create
     // nan/rtt objects over AP iface. But, there is no harm to do it
     // here and not make that assumption all over the place.
     invalidateAndRemoveDependencies(ifname);
     deleteApIface(ifname);
-    vector<uint8_t> payload;
-    ndk::ScopedAStatus status;
-    if (WifiChipSerializeRemoveApIfaceReq(ifname, payload)) {
-        status = SomeipMsgTransportWithReplyStatus(WIFI_CHIP_REMOVE_AP_IFACE_REQ, payload);
-        if (!status.isOk())
-            LOG(ERROR) << "Failed to remove AP interface " << ifname;
-
-        invalidateAndClear(ap_ifaces_, iface);
-        ap_ifaces_map.erase(iface);
-        for (const auto& callback : event_cb_handler_.getCallbacks()) {
-            if (!callback->onIfaceRemoved(IfaceType::AP, ifname).isOk()) {
-                LOG(ERROR) << "Failed to invoke onIfaceRemoved callback";
-            }
+    invalidateAndClear(ap_ifaces_, iface);
+    ap_ifaces_map.erase(iface);
+    for (const auto& callback : event_cb_handler_.getCallbacks()) {
+        if (!callback->onIfaceRemoved(IfaceType::AP, ifname).isOk()) {
+            LOG(ERROR) << "Failed to invoke onIfaceRemoved callback";
         }
-        //setActiveWlanIfaceNameProperty(getFirstActiveWlanIfaceName());
-        return ndk::ScopedAStatus::ok();
     }
-    return createWifiStatus(WifiStatusCode::ERROR_UNKNOWN, "Proto message serialize or send failure");
+
+    //setActiveWlanIfaceNameProperty(getFirstActiveWlanIfaceName());
+    return ndk::ScopedAStatus::ok();
 }
 
 ndk::ScopedAStatus WifiChipRpc::removeIfaceInstanceFromBridgedApIfaceInternal(
@@ -1073,29 +1099,25 @@ ndk::ScopedAStatus WifiChipRpc::removeIfaceInstanceFromBridgedApIfaceInternal(
     }
     // Requires to remove one of the instance in bridge mode
     vector<uint8_t> payload;
-    ndk::ScopedAStatus status;
-    if (!WifiChipSerializeRemoveIfaceInstanceFromBridgedApIfaceReq(ifname,
+    if (WifiChipSerializeRemoveIfaceInstanceFromBridgedApIfaceReq(ifname,
         ifInstanceName, payload)) {
-        return createWifiStatus(WifiStatusCode::ERROR_UNKNOWN,
-            "Proto message serialize or send failure");
-    }
-    status = SomeipMsgTransportWithReplyStatus(
-        WIFI_CHIP_REMOVE_IFACE_INSTANCE_FROM_BRIDGED_AP_IFACE_REQ, payload);
-    if (!status.isOk()) {
-        LOG(ERROR) << "Failed to remove interface: " << ifInstanceName << " from " << ifname;
+        auto status = SomeipMsgTransportWithReplyStatus(
+            WIFI_CHIP_REMOVE_IFACE_INSTANCE_FROM_BRIDGED_AP_IFACE_REQ, payload);
+        if (!status.isOk()) {
+            LOG(ERROR) << "RPC failed to remove interface: " << ifInstanceName
+                       << " from " << ifname;
+        }
     }
 
     for (auto const& it : br_ifaces_ap_instances_) {
         if (it.first == ifname) {
             std::vector<std::string> ap_instances = it.second;
-            for (auto const& iface : ap_instances) {
-                if (iface == ifInstanceName) {
-                    if (!::android::netdevice::del(ifInstanceName))
-                        LOG(INFO) << "Failed to remove veth interface " << ifInstanceName;
-
+            for (auto const& instance : ap_instances) {
+                if (instance == ifInstanceName) {
+                    deleteInterface(ifInstanceName);
                     ap_instances.erase(
-                            std::remove(ap_instances.begin(), ap_instances.end(), ifInstanceName),
-                            ap_instances.end());
+                        std::remove(ap_instances.begin(), ap_instances.end(), ifInstanceName),
+                        ap_instances.end());
                     br_ifaces_ap_instances_[ifname] = ap_instances;
                     break;
                 }
@@ -1227,13 +1249,9 @@ std::pair<std::shared_ptr<IWifiStaIface>, ndk::ScopedAStatus> WifiChipRpc::creat
         return {nullptr, createWifiStatus(WifiStatusCode::ERROR_UNKNOWN)};
     }
 
-    if (!::android::netdevice::exists(ifname)) {
-        uint16_t staVlanId = ifname == "wlan0" ? kPrimaryStaVlanId : kSecondaryStaVlanId;
-        if (!::android::netdevice::vlan::add(getEthIfaceName(), ifname, staVlanId)) {
-            LOG(ERROR) << "Failed to create vlan interface " << ifname  << " vlan ID: " << staVlanId;
-            return {nullptr, createWifiStatus(WifiStatusCode::ERROR_UNKNOWN)};
-        }
-    }
+    uint16_t staVlanId = ifname == "wlan0" ? kPrimaryStaVlanId : kSecondaryStaVlanId;
+    if (!createInterface(ifname, staVlanId))
+        return {nullptr, createWifiStatus(WifiStatusCode::ERROR_UNKNOWN)};
 
     std::shared_ptr<WifiStaIfaceRpc> iface = WifiStaIfaceRpc::create(ifname, staInstanceId);
     sta_ifaces_.push_back(iface);
@@ -1269,24 +1287,18 @@ ndk::ScopedAStatus WifiChipRpc::removeStaIfaceInternal(const std::string& ifname
     if (!iface.get()) {
         return createWifiStatus(WifiStatusCode::ERROR_INVALID_ARGS);
     }
-    // Invalidate & remove any dependent objects first.
-    invalidateAndRemoveDependencies(ifname);
 
     vector<uint8_t> payload;
-    ndk::ScopedAStatus status;
-    if (WifiChipSerializeRemoveStaIfaceReq(ifname, payload))
-        status = SomeipMsgTransportWithReplyStatus(WIFI_CHIP_REMOVE_STA_IFACE_REQ, payload);
-    else
-        status = createWifiStatus(WifiStatusCode::ERROR_UNKNOWN, "Proto message serialize failure");
-
-    if (!status.isOk()) {
-        LOG(ERROR) << "Failed to remove interface: " << ifname ;
+    if (WifiChipSerializeRemoveStaIfaceReq(ifname, payload)) {
+        auto status = SomeipMsgTransportWithReplyStatus(WIFI_CHIP_REMOVE_STA_IFACE_REQ, payload);
+        if (!status.isOk()) {
+            LOG(ERROR) << "Rpc failed to remove sta interface: " << ifname;
+        }
     }
 
-    if (!::android::netdevice::del(ifname)) {
-        LOG(INFO) << "Failed to remove interface " << ifname;
-    }
-
+    // Invalidate & remove any dependent objects first.
+    invalidateAndRemoveDependencies(ifname);
+    deleteInterface(ifname);
     invalidateAndClear(sta_ifaces_, iface);
     sta_ifaces_map.erase(iface);
     for (const auto& callback : event_cb_handler_.getCallbacks()) {
@@ -1908,39 +1920,22 @@ void WifiChipRpc::deleteApIface(const std::string& if_name) {
     // delete bridged interfaces if any
     for (auto const& it : br_ifaces_ap_instances_) {
         if (it.first == if_name) {
-            for (auto const& iface : it.second) {
-                if (!setIfaceUpState(iface, false))
-                    LOG(INFO) << "Failed to down interface " << iface;
-                if (!::android::netdevice::del(iface))
-                    LOG(INFO) << "Failed to remove interface " << iface;
-            }
-            if (!setIfaceUpState(if_name, false))
-                LOG(INFO) << "Failed to down interface " << if_name;
-            if (!::android::netdevice::del(if_name))
-                LOG(INFO) << "Failed to remove interface " << if_name;
+            for (auto const& iface : it.second)
+                deleteInterface(iface);
+            deleteInterface(if_name);
             br_ifaces_ap_instances_.erase(if_name);
             // ifname is bridged AP, return here.
             return;
         }
     }
 
-    if (!setIfaceUpState(if_name, false))
-        LOG(INFO) << "Failed to down interface " << if_name;
-    if (!::android::netdevice::del(if_name))
-        LOG(INFO) << "Failed to remove interface " << if_name;
-
+    deleteInterface(if_name);
 }
 
 void WifiChipRpc::invalidateAndClearBridgedApAll() {
-#if 0
     for (auto const& it : br_ifaces_ap_instances_) {
-        for (auto const& iface : it.second) {
-            iface_util_->removeIfaceFromBridge(it.first, iface);
-            legacy_hal_.lock()->deleteVirtualInterface(iface);
-        }
-        iface_util_->deleteBridge(it.first);
+        deleteApIface(it.first);
     }
-#endif
     br_ifaces_ap_instances_.clear();
 }
 

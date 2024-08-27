@@ -10,7 +10,6 @@
 #include <someip_client.h>
 
 #include <aidl/android/hardware/wifi/IWifi.h>
-#include "wifi_rpc.h"
 #include "wifi_msg.h"
 #include "wifi_chip_msg.h"
 #include "wifi_sta_iface_msg.h"
@@ -21,14 +20,11 @@
 
 using std::string;
 using std::vector;
-using aidl::android::hardware::wifi::WifiRpc;
 
 ndk::ScopedAStatus WifiParam2NdkStatus(HalStatusParam& param);
 
-void wifiRpc(WifiRpc* iwifi);
-
 void wifiRpcDeinit();
 
-ndk::ScopedAStatus SomeipMsgTransportWithReplyStatus(uint16_t type, vector<uint8_t>& payload);
+ndk::ScopedAStatus SomeipMsgTransportWithReplyStatus(uint16_t type, vector<uint8_t>& payload, uint32_t timeout = 500);
 
-std::shared_ptr<qti::hal::rpc::SomeipMessage> SomeipMsgTransportWithReplyMsg(uint16_t type, vector<uint8_t>& payload);
+std::shared_ptr<qti::hal::rpc::SomeipMessage> SomeipMsgTransportWithReplyMsg(uint16_t type, vector<uint8_t>& payload, uint32_t timeout = 500);
