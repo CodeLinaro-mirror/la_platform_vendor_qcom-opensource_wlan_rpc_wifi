@@ -43,7 +43,7 @@ using aidl_sync_util::acquireGlobalLock;
 using feature_flags::WifiFeatureFlags;
 
 WifiRpc::WifiRpc()
-    :feature_flags_(std::make_shared<WifiFeatureFlags>()) {
+    : WifiRpcRequest(), feature_flags_(std::make_shared<WifiFeatureFlags>()) {
 }
 
 WifiRpc::~WifiRpc() {
@@ -116,9 +116,8 @@ ndk::ScopedAStatus WifiRpc::registerEventCallbackInternal(
 }
 
 std::pair<bool, ndk::ScopedAStatus> WifiRpc::isStartedInternal() {
-    vector<uint8_t> payload;
     IsStartedCfmParam param;
-    auto rsp = SomeipMsgTransportWithReplyMsg(WIFI_IS_STARTED_REQ, payload);
+    auto rsp = SomeipMsgTransportWithReplyMsg(WIFI_IS_STARTED_REQ);
     if (rsp && WifiParseIsStartedCfm(rsp->getData(), rsp->getLength(), param))
         return {param.result,  WifiParam2NdkStatus(param.status)};
 
@@ -127,7 +126,6 @@ std::pair<bool, ndk::ScopedAStatus> WifiRpc::isStartedInternal() {
 }
 
 ndk::ScopedAStatus WifiRpc::startInternal() {
-
     ndk::ScopedAStatus wifi_status = wifiRpcStart();
     if (wifi_status.isOk()) {
         // Register the callback for subsystem restart
@@ -178,13 +176,11 @@ ndk::ScopedAStatus WifiRpc::startInternal() {
 
 ndk::ScopedAStatus WifiRpc::wifiRpcStart()
 {
-    vector<uint8_t> payload;
-    return SomeipMsgTransportWithReplyStatus(WIFI_START_REQ, payload);
+    return SomeipMsgTransportWithReplyStatus(WIFI_START_REQ);
 }
 
 ndk::ScopedAStatus WifiRpc::stopInternal(
         /* NONNULL */ std::unique_lock<std::recursive_mutex>* lock) {
-
     // Clear the chip object and its child objects since the HAL is now
     // stopped.
     for (auto& chip : chips_) {
@@ -219,8 +215,7 @@ ndk::ScopedAStatus WifiRpc::stopInternal(
 
 ndk::ScopedAStatus WifiRpc::wifiRpcStop()
 {
-    vector<uint8_t> payload = {};
-    return SomeipMsgTransportWithReplyStatus(WIFI_STOP_REQ, payload);
+    return SomeipMsgTransportWithReplyStatus(WIFI_STOP_REQ);
 }
 
 std::pair<std::vector<int32_t>, ndk::ScopedAStatus> WifiRpc::getChipIdsInternal() {
@@ -242,7 +237,6 @@ std::pair<std::shared_ptr<IWifiChip>, ndk::ScopedAStatus> WifiRpc::getChipIntern
     return {nullptr, createWifiStatus(WifiStatusCode::ERROR_INVALID_ARGS)};
 }
 
-
 int32_t WifiRpc::getChipIdFromWifiChip(std::shared_ptr<WifiChipRpc>& chip) {
     int32_t chip_id = INT32_MAX;
     if (chip.get()) {
@@ -254,6 +248,7 @@ int32_t WifiRpc::getChipIdFromWifiChip(std::shared_ptr<WifiChipRpc>& chip) {
     }
     return chip_id;
 }
+
 }  // namespace wifi
 }  // namespace hardware
 }  // namespace android

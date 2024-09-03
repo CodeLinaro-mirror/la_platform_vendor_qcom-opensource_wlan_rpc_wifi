@@ -34,8 +34,7 @@
 #include "wifi_legacy_hal.h"
 #include "wifi_legacy_hal_factory.h"
 #include "wifi_mode_controller.h"
-
-//using aidl::android::hardware::wifi::BnWifi;
+#include "wifi_rpc_common.h"
 
 namespace aidl {
 namespace android {
@@ -45,7 +44,7 @@ namespace wifi {
 /**
  * Root AIDL interface object used to control the Wifi HAL.
  */
-class WifiRpc : public BnWifi {
+class WifiRpc : public BnWifi, public WifiRpcRequest {
   public:
     WifiRpc();
 

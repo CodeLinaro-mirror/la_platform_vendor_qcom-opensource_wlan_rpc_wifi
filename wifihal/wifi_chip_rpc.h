@@ -38,6 +38,7 @@
 #include "wifi_nan_iface.h"
 #include "wifi_p2p_iface.h"
 #include "wifi_rtt_controller.h"
+#include "wifi_rpc_common.h"
 #include "wifi_sta_iface_rpc.h"
 
 namespace aidl {
@@ -50,7 +51,7 @@ namespace wifi {
  * Since there is only a single chip instance used today, there is no
  * identifying handle information stored here.
  */
-class WifiChipRpc : public BnWifiChip {
+class WifiChipRpc : public BnWifiChip, public WifiRpcRequest {
   public:
     WifiChipRpc(int32_t chip_id, bool is_primary,
              const std::weak_ptr<feature_flags::WifiFeatureFlags> feature_flags,
