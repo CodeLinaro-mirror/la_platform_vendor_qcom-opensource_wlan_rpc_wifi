@@ -6,9 +6,7 @@
 #include "qtiwifi_api.h"
 #include "qtiwifi_rpc.h"
 #include "qtiwifi_rpc_common.h"
-
 #include <android-base/logging.h>
-
 #include <aidl/vendor/qti/hardware/wifi/qtiwifi/QtiWifiStatusCode.h>
 #include <aidl/vendor/qti/hardware/wifi/qtiwifi/IQtiWifiCallback.h>
 #include <aidl/vendor/qti/hardware/wifi/qtiwifi/IfaceInfo.h>
@@ -70,7 +68,6 @@ QtiWifiRpc::listAvailableInterfacesInternal()
     auto rsp = SomeipMsgTransportWithReplyMsg(QTI_WIFI_LIST_AVAILABLE_INTERFACES_REQ, payload);
     if (rsp && QtiWifiParseListAvailableInterfacesCfm(rsp->getData(), rsp->getLength(), param))
         return {param.result, WifiParam2NdkStatus(param.status)};
-
     return {std::vector<IfaceInfo>{}, QtiWifiCreateStatus(QtiWifiStatusCode::FAILURE)};
 }
 
@@ -84,7 +81,6 @@ QtiWifiRpc::doQtiWifiCmdInternal(const std::string& iface_name, const std::strin
         if (rsp && QtiWifiParseDoQtiWifiCmdCfm(rsp->getData(), rsp->getLength(), param))
             return {param.result, WifiParam2NdkStatus(param.status)};
     }
-
     return {"", QtiWifiCreateStatus(QtiWifiStatusCode::FAILURE)};
 }
 
@@ -94,3 +90,4 @@ QtiWifiRpc::doQtiWifiCmdInternal(const std::string& iface_name, const std::strin
 }  // namespace qti
 }  // namespace vendor
 }  // namespace aidl
+
