@@ -6,48 +6,27 @@
 #include <utils/Log.h>
 #include <thread>
 #include <cutils/properties.h>
+#include <someip_client.h>
+
 #include "nlinterceptor_someip_manage.h"
-#include "someip_api.h"
+
+using qti::hal::rpc::Someip;
+using qti::hal::rpc::SomeipCallback;
+using qti::hal::rpc::SomeipClient;
+using qti::hal::rpc::SomeipContext;
+using qti::hal::rpc::SomeipMessage;
 
 #define MAX_WAIT_CONNECT_AVAILABLE_SEC 30
 
-#define MAX_SOMEIP_START_TIMEOUT_IN_SEC  60
-
-#define WAIT_REPLY_TIMEOUT_MICROSECOND 500
-
-static std::mutex mutex;
-
-static std::condition_variable condition;
-
-static vector<uint8_t>  replyMsg;
-
-static std::shared_ptr<std::thread> someip_client_thread_t;
-
-static bool isNlinterceptorRpcInitialized = false;
-
-static bool isEnableVerboseLog = false;
-
-enum class RpcState {STOPPED, STARTED, AVAILABLE};
-
-RpcState state_ = RpcState::STOPPED;
+static std::shared_ptr<SomeipClient> client;
 
 //map remote netlink socket pid to its nlmsg recevie queue
 static map<LibInterceptedSocket, std::shared_ptr<SomeipPayloadQueue>> maps;
 
-static vector<uint8_t>  array2vector(uint8_t* data, size_t length)
-{
-   vector<uint8_t> result;
-   for (int i = 0 ; i < length; i++)
-       result.push_back(data[i]);
-   return result;
-}
-
-static void handleExtractSyncReplyMessage(uint8_t *data, size_t length)
-{
-    vector<uint8_t> tmp = array2vector(data, length);
-    replyMsg.assign(tmp.begin(), tmp.end());
-    condition.notify_one();
-}
+static std::vector<uint16_t> interceptor_event_ids = {
+    INTERCEPTOR_ON_RECEIVE_RESPONSE_IND,
+    INTERCEPTOR_ON_RECEIVE_SUBCRIBLE_IND
+};
 
 static void handleExtractAsyncMessage(uint8_t *data, size_t length)
 {
@@ -63,125 +42,64 @@ static void handleExtractAsyncMessage(uint8_t *data, size_t length)
                   __func__, uint32_t(msgInfo.nlFamily), uint32_t(msgInfo.pid));
         }
     }
-
 }
 
-static void  print_someip_info(uint16_t methodID,  uint8_t* data,  size_t length)
+static void interceptorSomeipMessageCallback(std::shared_ptr<SomeipMessage> message)
 {
-    ALOGD("%s: SOME/IP message methodID: 0x%0x, payload length: %d", __func__, methodID, length);
-}
-
-static uint16_t s_interceptor_event_id[INTERCEPTOR_EVENT_COUNT] =
-                               { INTERCEPTOR_ON_RECEIVE_RESPONSE_IND, INTERCEPTOR_ON_RECEIVE_SUBCRIBLE_IND };
-
-static void interceptorSomeipDataCallback(uint16_t message_type, uint8_t *data, size_t length)
-{
-    if (isEnableVerboseLog) {
-        ALOGD("recevie SOME/IP message");
-        print_someip_info(message_type, data, length);
-    }
-
-    switch (message_type) {
-        case INTERCEPTOR_SEND_NLMSG_REQ:
-        {
-            //remote side will send event with ID 'INTERCEPTOR_ON_RECEIVE_RESPONSE_IND' as response
-	    //instead of sending response message with ID 'INTERCEPTOR_SEND_NLMSG_REQ'
-            break;
-        }
-        case INTERCEPTOR_ON_RECEIVE_RESPONSE_IND:
-        case INTERCEPTOR_ON_RECEIVE_SUBCRIBLE_IND:
-        {
-            //extract the nlmsg from data, save it on nlmsg queue
-            handleExtractAsyncMessage(data, length);
-            break;
-        }
-        case INTERCEPTOR_CREATE_SOCKET_REQ:
-        case INTERCEPTOR_CLOSE_SOCKET_REQ:
-        case INTERCEPTOR_SUBSCRIBE_GROUP_REQ:
-        case INTERCEPTOR_UNSUBSCRIBE_GROUP_REQ:
-        {
-             handleExtractSyncReplyMessage(data, length);
-             break;
-        }
-	default:
-        {
-            ALOGE("the method/event ID 0x%0x is invalid", message_type);
-	    break;
-        }
+    if (message && message->isEvent()) {
+        ALOGD("Recv event methodID: 0x%0x, payload length: %d",
+              message->getMethodId(), message->getLength());
+        handleExtractAsyncMessage(message->getData(), message->getLength());
     }
 }
 
-static void interceptorConnectionAvailableCallback(bool available)
+static void interceptorConnectionAvailableCallback(uint16_t service_id, uint16_t instance_id, bool available)
 {
 
-   if (available) {
+    ALOGI("interceptor rpc service [%04x:%04x] %s", service_id, instance_id,
+          available ? "available" : "unavailable");
+
+    if (available) {
        ALOGI("SOMEIP connection available.");
        property_set("ctl.start", "wificond");
-       if (state_ == RpcState::STARTED) {
-           state_ = RpcState::AVAILABLE;
-       }
     } else {
        ALOGI("SOMEIP connection unavailable.");
-       if (state_ == RpcState::AVAILABLE) {
-           state_ = RpcState::STOPPED;
-           property_set("ctl.stop", "wificond");
-           LOG(FATAL) << "stop wificond, SOMEIP connection lost";
-       }
+       property_set("ctl.stop", "wificond");
+       LOG(FATAL) << "stop wificond, SOMEIP connection lost";
     }
-
-}
-
-static void initRegisterInfo(SomeipRegisterInfo& registerInfo)
-{
-    memset(&registerInfo, 0, sizeof(SomeipRegisterInfo));
-
-    registerInfo.context.app_name = INTERCEPTOR_CLIENT_APP_NAME;
-    registerInfo.context.service_id = WIFI_COND_SERVICE_ID;
-    registerInfo.context.service_instance_id = INTERCEPTOR_INSTANCE_ID;
-    registerInfo.context.eventgroup_id = INTERCEPTOR_EVENTGROUP_ID;
-    registerInfo.context.event_id = s_interceptor_event_id;
-    registerInfo.context.event_id_number = INTERCEPTOR_EVENT_COUNT;
-
-    registerInfo.dataCallback = interceptorSomeipDataCallback;
-    registerInfo.availableCallback = interceptorConnectionAvailableCallback;
-}
-
-static void interceptorSomeIpThreadCreate()
-{
-    SomeipRegisterInfo registerInfo;
-
-    initRegisterInfo(registerInfo);
-
-    someip_init(&registerInfo);
-
-    someip_open();
-
-    ALOGE("SOMEIP application died");
 }
 
 void nlinterceptorRpcInit()
 {
-    if (state_ == RpcState::STOPPED) {
-        someip_client_thread_t = std::make_shared<std::thread>(&interceptorSomeIpThreadCreate);
-        state_ = RpcState::STARTED;
+    if (client) {
+        ALOGI("nlinterceptor rpc client already created");
+        return;
+    }
+
+    SomeipCallback callback(&interceptorConnectionAvailableCallback,
+                            &interceptorSomeipMessageCallback);
+    SomeipContext context(WIFI_COND_SERVICE_ID, INTERCEPTOR_INSTANCE_ID,
+                          INTERCEPTOR_EVENTGROUP_ID, interceptor_event_ids);
+
+    Someip::setup(callback);
+    client = std::make_shared<SomeipClient>(INTERCEPTOR_CLIENT_APP_NAME, context);
+    if (!client || !client->start(true)) {
+        ALOGE("nlinterceptor rpc client start fail");
+        client = nullptr;
+        Someip::destroy();
     }
 }
 
 void nlinterceptorRpcDeinit()
 {
-    someip_close();
-
-    if(someip_client_thread_t) {
-        if (someip_client_thread_t->joinable())
-            someip_client_thread_t->join();
+    if (client) {
+        client->stop();
+        client->deinit();
+        client.reset();
+        Someip::destroy();
     }
 
-    someip_deinit();
-
-    state_ = RpcState::STOPPED;
-
     maps.clear();
-
 }
 
 bool isConnectionAvailableOverPolling()
@@ -189,7 +107,7 @@ bool isConnectionAvailableOverPolling()
     uint32_t total_wait_sec = 0;
     uint32_t wait_interval_sec = 1;
     while (total_wait_sec < (MAX_WAIT_CONNECT_AVAILABLE_SEC + 1)) {
-        if (state_ == RpcState::AVAILABLE) {
+        if (client && client->isServiceAvailable()) {
             ALOGD("SOMEIP connection available after sec %u", total_wait_sec);
             return true;
         }
@@ -197,7 +115,6 @@ bool isConnectionAvailableOverPolling()
         sleep(wait_interval_sec);
 
         total_wait_sec += wait_interval_sec;
-
     }
 
     ALOGE("SOMEIP connection timeout after sec %u", MAX_WAIT_CONNECT_AVAILABLE_SEC);
@@ -216,41 +133,33 @@ void registerRemoteSocket(int32_t nlFamily, int32_t pid, std::shared_ptr<SomeipP
 
 bool SomeipMsgTransportWithoutReply(uint16_t type, vector<uint8_t>& payload)
 {
+    if (!client)
+        return false;
 
-    if (isEnableVerboseLog) {
-        ALOGD("Send SOME/IP message");
-        print_someip_info(type, payload.data(), payload.size());
-    }
+    ALOGD("Send request method: 0x%4x length: %d", type, payload.size());
 
-    return (someip_send_request(type, payload.data(), payload.size()));
-
+    auto request = std::make_shared<SomeipMessage>(
+        SomeipMessage::createRequest(WIFI_COND_SERVICE_ID,
+            INTERCEPTOR_INSTANCE_ID, type, payload, true));
+    return client->sendMessage(request);
 }
 
-std::pair<vector<uint8_t>, bool> SomeipMsgTransportWithReplyMsg(uint16_t type, vector<uint8_t>& payload)
+std::shared_ptr<SomeipMessage> SomeipMsgTransportWithReplyMsg(uint16_t type, vector<uint8_t>& payload)
 {
+    if (!client)
+        return nullptr;
 
-    if (isEnableVerboseLog) {
-        ALOGD("Send SOME/IP message");
-        print_someip_info(type, payload.data(), payload.size());
-    }
+    ALOGD("Send request method: 0x%4x length: %d", type, payload.size());
 
-    if (someip_send_request(type, payload.data(), payload.size())) {
+    auto request = std::make_shared<SomeipMessage>(
+        SomeipMessage::createRequest(WIFI_COND_SERVICE_ID,
+            INTERCEPTOR_INSTANCE_ID, type, payload, true));
+    auto reply = client->sendRequestAndWaitForReply(request);
 
-        //set the time to wait for reply from service side
-        std::chrono::steady_clock::time_point elapsed(
-            std::chrono::steady_clock::now()
-            + std::chrono::milliseconds(WAIT_REPLY_TIMEOUT_MICROSECOND));
+    if (reply)
+        ALOGD("Recv response method: 0x%04x length: %d", reply->getMethodId(), reply->getLength());
+    else
+        ALOGE("No response for request method: 0x%4x", type);
 
-        std::unique_lock<std::mutex> reply_lock(mutex);
-
-        if (condition.wait_until(reply_lock, elapsed) == std::cv_status::timeout) {
-               ALOGE("timeout occurs while waiting for SOME/IP response message 0x%0x", type);
-               return {vector<uint8_t>(), false};
-        }
-
-        return {replyMsg, true};
-    } else {
-            ALOGE("send SOME/IP message 0x%x fail", type);
-            return {vector<uint8_t>(), false};
-    }
+    return reply;
 }

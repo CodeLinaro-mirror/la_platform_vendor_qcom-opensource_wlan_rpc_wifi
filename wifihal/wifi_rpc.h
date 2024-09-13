@@ -34,8 +34,7 @@
 #include "wifi_legacy_hal.h"
 #include "wifi_legacy_hal_factory.h"
 #include "wifi_mode_controller.h"
-
-//using aidl::android::hardware::wifi::BnWifi;
+#include "wifi_rpc_common.h"
 
 namespace aidl {
 namespace android {
@@ -45,7 +44,7 @@ namespace wifi {
 /**
  * Root AIDL interface object used to control the Wifi HAL.
  */
-class WifiRpc : public BnWifi {
+class WifiRpc : public BnWifi, public WifiRpcRequest {
   public:
     WifiRpc();
 
@@ -63,8 +62,6 @@ class WifiRpc : public BnWifi {
     ndk::ScopedAStatus getChip(int32_t in_chipId,
                                std::shared_ptr<IWifiChip>* _aidl_return) override;
     binder_status_t dump(int fd, const char** args, uint32_t numArgs) override;
-
-    static std::shared_ptr<BnWifi> createWifiRpc();
 
     //SubsystemRestart callback will be invoked out side of this class
     std::set<std::shared_ptr<IWifiEventCallback>> getEventCallbacks();
