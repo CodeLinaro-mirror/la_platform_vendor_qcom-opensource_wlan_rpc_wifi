@@ -932,7 +932,11 @@ std::shared_ptr<WifiApIfaceRpc> WifiChipRpc::newWifiApIface(std::string& ifname,
         }
     }
 
+#ifdef WIFI_RPC_CEM
+    if (!createInterface(ifname, kCemBrApVlanId))
+#else
     if (!createInterface(ifname, kChmBrApVlanId))
+#endif
         return nullptr;
 
     std::shared_ptr<WifiApIfaceRpc> iface =

@@ -38,6 +38,8 @@ static std::shared_ptr<WifiRpc> iwifi_rpc;
 
 static bool isEnableVerboseLog = false;
 
+static uint16_t instance_id;
+
 static void print_someip_info(uint16_t methodID,  uint8_t* data,  size_t length)
 {
     ALOGD("Send SOME/IP message methodID: 0x%0x, payload length: %d", methodID, length);
@@ -283,6 +285,24 @@ ndk::ScopedAStatus WifiParam2NdkStatus(HalStatusParam& param)
         param.status, param.info.c_str());
 }
 
+static uint16_t getSomeipInstanceId()
+{
+#ifdef WIFI_RPC_CEM
+        return WIFI_INSTANCE_ID_CEM;
+#else
+        return WIFI_INSTANCE_ID_DEFAULT;
+#endif
+}
+
+static std::string getSomeipAppName()
+{
+#ifdef WIFI_RPC_CEM
+        return WIFI_CEM_CLIENT_APP_NAME;
+#else
+        return WIFI_CLIENT_APP_NAME;
+#endif
+}
+
 std::shared_ptr<BnWifi> createWifiRpc()
 {
     if (iwifi_rpc) {
@@ -292,13 +312,15 @@ std::shared_ptr<BnWifi> createWifiRpc()
 
     WifiHalRpcInitEventHandler();
 
+    instance_id = getSomeipInstanceId();
+
     SomeipCallback callback(&WifiHalRpcAvailabilityHandler,
         &WifiHalRpcMessageHandler);
-    SomeipContext context(WIFI_HAL_SERVICE_ID, WIFI_INSTANCE_ID,
+    SomeipContext context(WIFI_HAL_SERVICE_ID, instance_id,
         WIFI_EVENTGROUP_ID, events);
 
     Someip::setup(callback);
-    client = std::make_shared<SomeipClient>(WIFI_CLIENT_APP_NAME, context);
+    client = std::make_shared<SomeipClient>(getSomeipAppName(), context);
     if (!client || !client->start(true)) {
         ALOGE("Wifi hal someip client start fail");
         Someip::destroy();
@@ -335,7 +357,7 @@ std::shared_ptr<SomeipMessage> WifiRpcRequest::CreateRequest(uint16_t methodId,
     const std::vector<uint8_t>& data)
 {
     auto request = std::make_shared<SomeipMessage>(
-        SomeipMessage::createRequest(WIFI_HAL_SERVICE_ID, WIFI_INSTANCE_ID,
+        SomeipMessage::createRequest(WIFI_HAL_SERVICE_ID, instance_id,
             methodId, std::vector<uint8_t>(), reliable_));
     if (!request) {
         ALOGE("Fail to create request message with method id 0x%x", methodId);
