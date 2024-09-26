@@ -25,15 +25,14 @@
 
 #include <map>
 
-#include "InterceptorRelayRpc.h"
-
 namespace android::nlinterceptor {
+
+class InterceptorRelayRpc;
 
 class NetlinkInterceptorRpc
     : public ::aidl::android::hardware::net::nlinterceptor::BnInterceptor {
     using ClientMap =
-        std::map<::android::nlinterceptor::InterceptedSocket,
-                 std::unique_ptr<::android::nlinterceptor::InterceptorRelayRpc>>;
+        std::map<InterceptedSocket, std::unique_ptr<InterceptorRelayRpc>>;
 
     using AidlInterceptedSocket =
         ::aidl::android::hardware::net::nlinterceptor::InterceptedSocket;

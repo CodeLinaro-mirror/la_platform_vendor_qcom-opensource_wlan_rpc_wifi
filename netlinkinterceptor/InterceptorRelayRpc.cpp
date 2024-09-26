@@ -42,40 +42,6 @@ static constexpr bool kSuperVerbose = false;
 using AidlInterceptedSocket =
         ::aidl::android::hardware::net::nlinterceptor::InterceptedSocket;
 
-
-std::unique_lock<std::recursive_mutex> SomeipPayloadQueue::acquireLock() {
-    return std::unique_lock<std::recursive_mutex>{mutex_};
-}
-
-void SomeipPayloadQueue::push(std::shared_ptr<std::vector<uint8_t>> data) {
-    acquireLock();
-    queue_.push(data);
-}
-
-void SomeipPayloadQueue::pop() {
-    acquireLock();
-    queue_.pop();
-}
-
-std::shared_ptr<std::vector<uint8_t>> SomeipPayloadQueue::front() {
-    acquireLock();
-    return queue_.front();
-}
-
-bool SomeipPayloadQueue::empty() {
-    acquireLock();
-    return queue_.empty();
-}
-
-void SomeipPayloadQueue::clear() {
-    acquireLock();
-    while (!queue_.empty()) {
-        auto payload = front();
-        pop();
-        payload.reset();
-    }
-}
-
 InterceptorRelayRpc::InterceptorRelayRpc(uint32_t nlFamily, uint32_t clientNlPid,
                                    const std::string& clientName)
     : mClientName(clientName),
@@ -272,7 +238,7 @@ bool InterceptorRelayRpc::CreateSocketRpc() {
     CreateSocketCfmParam param;
     if (InterceptorSerializeCreateSocketReq(int32_t(mNlFamily), int32_t(mClientNlPid), mClientName, payload)) {
         auto replyMsg = SomeipMsgTransportWithReplyMsg(INTERCEPTOR_CREATE_SOCKET_REQ, payload);
-        if (replyMsg.second && InterceptorParseCreateSocketCfm(replyMsg.first.data(), replyMsg.first.size(), param)) {
+        if (replyMsg && InterceptorParseCreateSocketCfm(replyMsg->getData(), replyMsg->getLength(), param)) {
             if (param.status.status == 0) {
                 mRemoteNlPid = param.result.portId;
                 mRemoteNlFamily = param.result.nlFamily;
@@ -294,7 +260,7 @@ bool InterceptorRelayRpc::closeSocketRpc() {
     socket.portId = mRemoteNlPid;
     if (InterceptorSerializeCloseSocketReq(socket, payload)) {
         auto replyMsg = SomeipMsgTransportWithReplyMsg(INTERCEPTOR_CLOSE_SOCKET_REQ, payload);
-        if (replyMsg.second && NlinterceptorParseHalStatus(replyMsg.first.data(), replyMsg.first.size(), param)) {
+        if (replyMsg && NlinterceptorParseHalStatus(replyMsg->getData(), replyMsg->getLength(), param)) {
             if (param.status == 0) {
                 LOG(DEBUG) << "closeSocketRpc: close remote socket whoes pid is : uint32 " << uint32_t(mRemoteNlPid) << " nlFamily is : " << mRemoteNlFamily;
                 return true;
@@ -338,7 +304,7 @@ bool InterceptorRelayRpc::subscribeGroup(uint32_t nlGroup) {
     HalStatusParam param;
     if (InterceptorSerializeSubscribeGroupReq(socket, int32_t(nlGroup), payload)) {
         auto replyMsg = SomeipMsgTransportWithReplyMsg(INTERCEPTOR_SUBSCRIBE_GROUP_REQ, payload);
-	if (replyMsg.second && NlinterceptorParseHalStatus(replyMsg.first.data(), replyMsg.first.size(), param)) {
+	if (replyMsg && NlinterceptorParseHalStatus(replyMsg->getData(), replyMsg->getLength(), param)) {
             if (param.status == 0)
                 return true;
         }
@@ -355,7 +321,7 @@ bool InterceptorRelayRpc::unsubscribeGroup(uint32_t nlGroup) {
     HalStatusParam param;
     if (InterceptorSerializeUnsubscribeGroupReq(socket, int32_t(nlGroup), payload)) {
         auto replyMsg = SomeipMsgTransportWithReplyMsg(INTERCEPTOR_UNSUBSCRIBE_GROUP_REQ, payload);
-        if (replyMsg.second && NlinterceptorParseHalStatus(replyMsg.first.data(), replyMsg.first.size(), param)) {
+        if (replyMsg && NlinterceptorParseHalStatus(replyMsg->getData(), replyMsg->getLength(), param)) {
             if (param.status == 0)
                 return true;
         }

@@ -26,6 +26,7 @@
 
 #include "wifi_iface_util.h"
 #include "wifi_legacy_hal.h"
+#include "wifi_rpc_common.h"
 
 namespace aidl {
 namespace android {
@@ -35,10 +36,10 @@ namespace wifi {
 /**
  * AIDL interface object used to control an AP Iface instance.
  */
-class WifiApIfaceRpc : public BnWifiApIface {
+class WifiApIfaceRpc : public BnWifiApIface, public WifiRpcRequest {
   public:
     WifiApIfaceRpc(const std::string& ifname,
-        const std::vector<std::string>& instances,int32_t apInstanceId);
+        const std::vector<std::string>& instances, int32_t chipId, int32_t apInstanceId);
     // Refer to |WifiChip::invalidate()|.
     void invalidate();
     bool isValid();
@@ -65,7 +66,6 @@ class WifiApIfaceRpc : public BnWifiApIface {
 
     bool is_valid_;
     std::string ifname_;
-    int32_t apInstanceId_;
     std::vector<std::string> instances_;
 
     DISALLOW_COPY_AND_ASSIGN(WifiApIfaceRpc);

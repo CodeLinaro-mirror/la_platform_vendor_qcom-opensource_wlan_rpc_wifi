@@ -28,6 +28,7 @@
 #include "aidl_callback_util.h"
 #include "wifi_iface_util.h"
 #include "wifi_legacy_hal.h"
+#include "wifi_rpc_common.h"
 
 namespace aidl {
 namespace android {
@@ -37,13 +38,13 @@ namespace wifi {
 /**
  * AIDL interface object used to control a STA Iface instance.
  */
-class WifiStaIfaceRpc : public BnWifiStaIface {
+class WifiStaIfaceRpc : public BnWifiStaIface, public WifiRpcRequest {
   public:
-    WifiStaIfaceRpc(const std::string& ifname, const int32_t staInstanceId);
+    WifiStaIfaceRpc(const std::string& ifname, int32_t chipId, int32_t staInstanceId);
 
     // Factory method - use instead of default constructor.
     static std::shared_ptr<WifiStaIfaceRpc> create(
-            const std::string& ifname, const int32_t staInstanceId);
+            const std::string& ifname, int32_t chipId, int32_t staInstanceId);
 
     // Refer to |WifiChip::invalidate()|.
     void invalidate();
