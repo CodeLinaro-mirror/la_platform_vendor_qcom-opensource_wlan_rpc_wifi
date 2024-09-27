@@ -853,7 +853,7 @@ ndk::ScopedAStatus WifiChipRpc::configureChipInternal(
     vector<uint8_t> payload;
     ndk::ScopedAStatus status;
     if (WifiChipSerializeConfigureChipReq(mode_id, payload))
-        auto status = SomeipMsgTransportWithReplyStatus(WIFI_CHIP_CONFIGURE_CHIP_REQ, payload);
+        status = SomeipMsgTransportWithReplyStatus(WIFI_CHIP_CONFIGURE_CHIP_REQ, payload);
     else
         status = createWifiStatus(WifiStatusCode::ERROR_UNKNOWN, "Proto message serialize failure");
     if (!status.isOk()) {
