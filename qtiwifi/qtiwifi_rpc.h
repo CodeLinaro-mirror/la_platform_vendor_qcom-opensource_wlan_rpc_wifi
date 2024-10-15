@@ -49,6 +49,8 @@ class QtiWifiRpc : public BnQtiWifi {
 
     static std::shared_ptr<BnQtiWifi> createQtiWifiRpc();
 
+    std::set<std::shared_ptr<IQtiWifiCallback>> getEventCallbacks();
+
   private:
     enum class RunState { STOPPED, STARTED, STOPPING };
 

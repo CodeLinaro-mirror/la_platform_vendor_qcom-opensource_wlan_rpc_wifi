@@ -38,10 +38,22 @@ static void print_someip_info(uint16_t methodID,  uint8_t* data,  size_t length)
     ALOGD("Send SOME/IP message methodID: 0x%0x, payload length: %d", methodID, length);
 }
 
+static void handleQtiWifiOnCtrlEvent(uint8_t *data, size_t length) {
+    OnCtrlEventIndParam param;
+    if (QtiWifiParseOnCtrlEventInd(data, length, param)) {
+        for (const auto& callback : iQtiWifi->getEventCallbacks()) {
+             if (!callback->onCtrlEvent(param.iface, param.event).isOk())
+                 ALOGE("Failed to invoke onCtrlEvent callback");
+        }
+    } else {
+      ALOGE("%s: message parse failure", __func__);
+    }
+}
+
 static void QtiWifiRpcInitEventHandler()
 {
-    events.clear();
-    event_handler_map.clear();
+    events.push_back(QTI_WIFI_ON_CTRL_EVENT_IND);
+    event_handler_map[QTI_WIFI_ON_CTRL_EVENT_IND] = handleQtiWifiOnCtrlEvent;
 }
 
 static int registerAidlService()
