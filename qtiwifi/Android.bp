@@ -1,5 +1,28 @@
+soong_config_module_type {
+   name: "qtiwifi_cc_defaults",
+   module_type: "cc_defaults",
+   config_namespace: "wifi",
+   bool_variables: [
+       "wifi_enable_someip", //TARGET_FWK_SUPPORTS_FULL_VALUEADDS is true, TARGET_BOARD_TYPE=auto
+   ],
+   properties: [
+        "cppflags",
+        "shared_libs",
+   ],
+}
+
+qtiwifi_cc_defaults {
+   name: "qtiwifi_rpc_impl_defaults",
+   soong_config_variables: {
+        wifi_enable_someip: {
+            shared_libs: ["libqti-wifi-vendor-message",],
+        },
+   },
+}
+
 cc_library_shared {
     name: "libqti_wifi_vendor_rpc_impl",
+    defaults: ["qtiwifi_rpc_impl_defaults"],
     vendor: true,
     compile_multilib: "first",
     cpp_std: "experimental",
@@ -26,7 +49,6 @@ cc_library_shared {
         "libnl",
         "libqti_someip_util",
         "libqti_rpc_common_util",
-        "libqti-wifi-vendor-message",
         "libvsomeip3",
     ],
     static_libs: [
