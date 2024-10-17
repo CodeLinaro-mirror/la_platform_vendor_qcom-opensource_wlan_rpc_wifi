@@ -104,7 +104,8 @@ cc_library_shared {
         "wifi_chip_rpc.cpp",
         "wifi_rpc_common.cpp",
         "wifi_ap_iface_rpc.cpp",
-        "wifi_sta_iface_rpc.cpp"
+        "wifi_sta_iface_rpc.cpp",
+        "someip_vlan_cfg.cpp"
     ],
 
     shared_libs: [
@@ -176,7 +177,8 @@ cc_library_shared {
         "wifi_chip_rpc.cpp",
         "wifi_rpc_common.cpp",
         "wifi_ap_iface_rpc.cpp",
-        "wifi_sta_iface_rpc.cpp"
+        "wifi_sta_iface_rpc.cpp",
+        "someip_vlan_cfg.cpp"
     ],
     shared_libs: [
         "libbase",

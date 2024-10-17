@@ -14,6 +14,7 @@
 #include "wifi_api.h"
 #include "wifi_rpc.h"
 #include "wifi_rpc_common.h"
+#include "someip_vlan_cfg.h"
 #include "wifi_service_someip_def.h"
 #include "wifi_status_util.h"
 
@@ -308,6 +309,13 @@ std::shared_ptr<BnWifi> createWifiRpc()
     if (iwifi_rpc) {
         ALOGI("Wifi hal rpc already started");
         return iwifi_rpc;
+    }
+
+    if (waitForEthInfUp()) {
+        createVlanInf(kSomeIpMsgIfName, kSomeIpMsgVlanId);
+    } else {
+        ALOGE("fail to create VLAN interface %s for SOME/IP message",
+              kSomeIpMsgIfName.c_str());
     }
 
     WifiHalRpcInitEventHandler();
