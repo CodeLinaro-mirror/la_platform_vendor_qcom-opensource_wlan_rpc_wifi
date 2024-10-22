@@ -922,22 +922,35 @@ std::pair<std::shared_ptr<IWifiApIface>, ndk::ScopedAStatus> WifiChipRpc::create
         return {nullptr, createWifiStatus(WifiStatusCode::ERROR_UNKNOWN)};
     }
 
-    GetNameCfmApIfaceParam paramAp;
-    string ifname;
+    vector<string> ap_instances;
+    GetBridgedInstancesCfmApIfaceParam bridgedApParam;
     WifiRpcRequest request(chip_id_, apInstanceId);
-    rsp = request.SomeipMsgTransportWithReplyMsg(WIFI_AP_IFACE_GET_NAME_REQ);
-    if (rsp && WifiApIfaceParseGetNameCfm(rsp->getData(), rsp->getLength(), paramAp)) {
-        ifname = paramAp.result;
-        status = WifiParam2NdkStatus(paramAp.status);
+    rsp = request.SomeipMsgTransportWithReplyMsg(WIFI_AP_IFACE_GET_BRIDGED_INSTANCES_REQ);
+    if (rsp && WifiApIfaceParseGetBridgedInstancesCfm(rsp->getData(), rsp->getLength(), bridgedApParam)) {
+        ap_instances = bridgedApParam.result;
+        status = WifiParam2NdkStatus(bridgedApParam.status);
     }
-
     if (!status.isOk()) {
         return {nullptr, createWifiStatus(WifiStatusCode::ERROR_UNKNOWN,
-            "Proto message GetNameApCfm parse failure")};
+            "Proto message GetBridgedInstancesCfm parse failure")};
+    }
+    //only one instance: wlan2. Here remote side return ap_br_wlan2
+    //which add wlan2 and vlanx into bridge.
+    if (ap_instances.size() < 1) {
+        LOG(ERROR) << "Fail to allocate instance";
+        return {nullptr, createWifiStatus(WifiStatusCode::ERROR_NOT_AVAILABLE)};
     }
 
-    std::shared_ptr<WifiApIfaceRpc> iface = newWifiApIface(ifname, apInstanceId);
+    for (auto const& instance : ap_instances) {
+        if (!createVlanInf(instance))
+            return {nullptr, createWifiStatus(WifiStatusCode::ERROR_UNKNOWN)};
+    }
+
+    std::string br_ifname = kApBridgeIfacePrefix + ap_instances[0];
+    br_ifaces_ap_instances_[br_ifname] = ap_instances;
+    std::shared_ptr<WifiApIfaceRpc> iface = newWifiApIface(br_ifname, apInstanceId);
     return {iface, ndk::ScopedAStatus::ok()};
+
 }
 
 std::pair<std::shared_ptr<IWifiApIface>, ndk::ScopedAStatus>
