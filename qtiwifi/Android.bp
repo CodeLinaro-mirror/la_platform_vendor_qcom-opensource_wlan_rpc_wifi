@@ -57,3 +57,41 @@ cc_library_shared {
          "./api",
     ]
 }
+
+cc_library_shared {
+    name: "libqti_wifi_cem_vendor_rpc_impl",
+    defaults: ["qtiwifi_rpc_impl_defaults"],
+    vendor: true,
+    compile_multilib: "first",
+    cpp_std: "experimental",
+    cppflags: [
+        "-Wall",
+        "-Werror",
+        "-DWIFI_RPC_CEM",
+    ],
+    local_include_dirs: [
+        "./api",
+        "./",
+    ],
+    srcs: [
+        "qtiwifi_rpc_common.cpp",
+        "qtiwifi_rpc.cpp",
+    ],
+    shared_libs: [
+        "vendor.qti.hardware.wifi.qtiwifi-V1-ndk",
+        "libbase",
+        "libc",
+        "libbinder_ndk",
+        "libcutils",
+        "liblog",
+        "libutils",
+        "libqti_someip_util",
+        "libqti_rpc_common_util",
+        "libvsomeip3",
+    ],
+    static_libs: [
+    ],
+    export_include_dirs: [
+         "./api",
+    ]
+}
