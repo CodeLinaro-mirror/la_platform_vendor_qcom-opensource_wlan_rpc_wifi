@@ -25,7 +25,6 @@
 #include "aidl_return_util.h"
 #include "aidl_struct_util.h"
 #include "wifi_status_util.h"
-#include "wifi_rpc_common.h"
 
 namespace aidl {
 namespace android {
@@ -33,14 +32,14 @@ namespace hardware {
 namespace wifi {
 using aidl_return_util::validateAndCall;
 
-WifiStaIfaceRpc::WifiStaIfaceRpc(const std::string& ifname, const int32_t staInstanceId)
-    : ifname_(ifname), staInstanceId_(staInstanceId), is_valid_(true) {
+WifiStaIfaceRpc::WifiStaIfaceRpc(const std::string& ifname, int32_t chipId, int32_t staInstanceId)
+    : WifiRpcRequest(chipId, staInstanceId), ifname_(ifname), staInstanceId_(staInstanceId), is_valid_(true) {
 }
 
 std::shared_ptr<WifiStaIfaceRpc> WifiStaIfaceRpc::create(
-        const std::string& ifname, const int32_t staInstanceId) {
+        const std::string& ifname, int32_t chipId, int32_t staInstanceId) {
     std::shared_ptr<WifiStaIfaceRpc> ptr =
-            ndk::SharedRefBase::make<WifiStaIfaceRpc>(ifname, staInstanceId);
+            ndk::SharedRefBase::make<WifiStaIfaceRpc>(ifname, chipId, staInstanceId);
     std::weak_ptr<WifiStaIfaceRpc> weak_ptr_this(ptr);
     ptr->setWeakPtr(weak_ptr_this);
     return ptr;
@@ -232,12 +231,8 @@ ndk::ScopedAStatus WifiStaIfaceRpc::registerEventCallbackInternal(
 }
 
 std::pair<int32_t, ndk::ScopedAStatus> WifiStaIfaceRpc::getFeatureSetInternal() {
-
-    vector<uint8_t> payload;
     GetFeatureSetCfmStaIfaceParam param;
-
-    ADD_INT32_TO_VECTOR(staInstanceId_, payload);
-    auto rsp = SomeipMsgTransportWithReplyMsg(WIFI_STA_IFACE_GET_FEATURE_SET_REQ, payload);
+    auto rsp = SomeipMsgTransportWithReplyMsg(WIFI_STA_IFACE_GET_FEATURE_SET_REQ);
     if (rsp && WifiStaIfaceParseGetFeatureSetCfm(rsp->getData(), rsp->getLength(), param))
         return {param.result, WifiParam2NdkStatus(param.status)};
 
@@ -246,18 +241,14 @@ std::pair<int32_t, ndk::ScopedAStatus> WifiStaIfaceRpc::getFeatureSetInternal() 
 
 std::pair<StaApfPacketFilterCapabilities, ndk::ScopedAStatus>
 WifiStaIfaceRpc::getApfPacketFilterCapabilitiesInternal() {
-
-    vector<uint8_t> payload;
     GetApfPacketFilterCapabilitiesCfmStaIfaceParam param;
 
-    ADD_INT32_TO_VECTOR(staInstanceId_, payload);
-    auto rsp = SomeipMsgTransportWithReplyMsg(WIFI_STA_IFACE_GET_APF_PACKET_FILTER_CAPABILITIES_REQ, payload);
+    auto rsp = SomeipMsgTransportWithReplyMsg(WIFI_STA_IFACE_GET_APF_PACKET_FILTER_CAPABILITIES_REQ);
     if (rsp && WifiStaIfaceParseGetApfPacketFilterCapabilitiesCfm(rsp->getData(), rsp->getLength(), param)) {
         return {param.result, WifiParam2NdkStatus(param.status)};
     }
 
     return {StaApfPacketFilterCapabilities{}, createWifiStatus(WifiStatusCode::ERROR_UNKNOWN)};
-
 }
 
 ndk::ScopedAStatus WifiStaIfaceRpc::installApfPacketFilterInternal(
@@ -265,20 +256,20 @@ ndk::ScopedAStatus WifiStaIfaceRpc::installApfPacketFilterInternal(
     vector<uint8_t> payload;
     ndk::ScopedAStatus status;
 
-    ADD_INT32_TO_VECTOR(staInstanceId_, payload);
-    status = SomeipMsgTransportWithReplyStatus(WIFI_STA_IFACE_INSTALL_APF_PACKET_FILTER_REQ, payload);
+    if (WifiStaIfaceSerializeInstallApfPacketFilterReq(program, payload)) {
+        status = SomeipMsgTransportWithReplyStatus(WIFI_STA_IFACE_INSTALL_APF_PACKET_FILTER_REQ, payload);
+    } else {
+        status = createWifiStatus(WifiStatusCode::ERROR_UNKNOWN, "Proto message serialize failure");
+    }
 
     return status;
 }
 
 std::pair<std::vector<uint8_t>, ndk::ScopedAStatus>
 WifiStaIfaceRpc::readApfPacketFilterDataInternal() {
-
-    vector<uint8_t> payload;
     ReadApfPacketFilterDataCfmStaIfaceParam param;
 
-    ADD_INT32_TO_VECTOR(staInstanceId_, payload);
-    auto rsp = SomeipMsgTransportWithReplyMsg(WIFI_STA_IFACE_READ_APF_PACKET_FILTER_DATA_REQ, payload);
+    auto rsp = SomeipMsgTransportWithReplyMsg(WIFI_STA_IFACE_READ_APF_PACKET_FILTER_DATA_REQ);
     if (rsp && WifiStaIfaceParseReadApfPacketFilterDataCfm(rsp->getData(), rsp->getLength(), param))
         return {param.result, WifiParam2NdkStatus(param.status)};
 
@@ -287,28 +278,22 @@ WifiStaIfaceRpc::readApfPacketFilterDataInternal() {
 
 std::pair<StaBackgroundScanCapabilities, ndk::ScopedAStatus>
 WifiStaIfaceRpc::getBackgroundScanCapabilitiesInternal() {
-
-    vector<uint8_t> payload;
     GetBackgroundScanCapabilitiesCfmStaIfaceParam param;
 
-    ADD_INT32_TO_VECTOR(staInstanceId_, payload);
-    auto rsp = SomeipMsgTransportWithReplyMsg(WIFI_STA_IFACE_GET_BACKGROUND_SCAN_CAPABILITIES_REQ, payload);
+    auto rsp = SomeipMsgTransportWithReplyMsg(WIFI_STA_IFACE_GET_BACKGROUND_SCAN_CAPABILITIES_REQ);
     if (rsp && WifiStaIfaceParseGetBackgroundScanCapabilitiesCfm(rsp->getData(), rsp->getLength(), param))
         return {param.result, WifiParam2NdkStatus(param.status)};
 
     return {StaBackgroundScanCapabilities{}, createWifiStatus(WifiStatusCode::ERROR_UNKNOWN)};
-
 }
 
 ndk::ScopedAStatus WifiStaIfaceRpc::startBackgroundScanInternal(
         int32_t cmd_id, const StaBackgroundScanParameters& params) {
-
     vector<uint8_t> payload;
     ndk::ScopedAStatus status;
 
     if (WifiStaIfaceSerializeStartBackgroundScanReq(cmd_id, params, payload)) {
-        ADD_INT32_TO_VECTOR(staInstanceId_, payload);
-        status = SomeipMsgTransportWithReplyStatus(WIFI_STA_IFACE_START_BACKGROUND_SCAN_REQ , payload);
+        status = SomeipMsgTransportWithReplyStatus(WIFI_STA_IFACE_START_BACKGROUND_SCAN_REQ, payload);
     } else {
         status = createWifiStatus(WifiStatusCode::ERROR_UNKNOWN, "Proto message serialize failure");
     }
@@ -317,27 +302,23 @@ ndk::ScopedAStatus WifiStaIfaceRpc::startBackgroundScanInternal(
 }
 
 ndk::ScopedAStatus WifiStaIfaceRpc::stopBackgroundScanInternal(int32_t cmd_id) {
-
     vector<uint8_t> payload;
     ndk::ScopedAStatus status;
     if (WifiStaIfaceSerializeStopBackgroundScanReq(cmd_id, payload)) {
-        ADD_INT32_TO_VECTOR(staInstanceId_, payload);
-        status = SomeipMsgTransportWithReplyStatus(WIFI_STA_IFACE_STOP_BACKGROUND_SCAN_REQ , payload);
+        status = SomeipMsgTransportWithReplyStatus(WIFI_STA_IFACE_STOP_BACKGROUND_SCAN_REQ, payload);
     } else {
-         status = createWifiStatus(WifiStatusCode::ERROR_UNKNOWN, "Proto message serialize failure");
+        status = createWifiStatus(WifiStatusCode::ERROR_UNKNOWN, "Proto message serialize failure");
     }
 
     return status;
 }
 
 ndk::ScopedAStatus WifiStaIfaceRpc::enableLinkLayerStatsCollectionInternal(bool debug) {
-
     vector<uint8_t> payload;
     ndk::ScopedAStatus status;
 
     if (WifiStaIfaceSerializeEnableLinkLayerStatsCollectionReq(debug, payload)) {
-        ADD_INT32_TO_VECTOR(staInstanceId_, payload);
-        status = SomeipMsgTransportWithReplyStatus(WIFI_STA_IFACE_ENABLE_LINK_LAYER_STATS_COLLECTION_REQ , payload);
+        status = SomeipMsgTransportWithReplyStatus(WIFI_STA_IFACE_ENABLE_LINK_LAYER_STATS_COLLECTION_REQ, payload);
     } else {
         status = createWifiStatus(WifiStatusCode::ERROR_UNKNOWN, "Proto message serialize failure");
     }
@@ -346,24 +327,13 @@ ndk::ScopedAStatus WifiStaIfaceRpc::enableLinkLayerStatsCollectionInternal(bool 
 }
 
 ndk::ScopedAStatus WifiStaIfaceRpc::disableLinkLayerStatsCollectionInternal() {
-
-    vector<uint8_t> payload;
-    ndk::ScopedAStatus status;
-
-    ADD_INT32_TO_VECTOR(staInstanceId_, payload);
-    status = SomeipMsgTransportWithReplyStatus(WIFI_STA_IFACE_DISABLE_LINK_LAYER_STATS_COLLECTION_REQ , payload);
-
-    return status;
-
+    return SomeipMsgTransportWithReplyStatus(WIFI_STA_IFACE_DISABLE_LINK_LAYER_STATS_COLLECTION_REQ);
 }
 
 std::pair<StaLinkLayerStats, ndk::ScopedAStatus> WifiStaIfaceRpc::getLinkLayerStatsInternal() {
-
-    vector<uint8_t> payload;
     GetLinkLayerStatsCfmStaIfaceParam param;
-    ADD_INT32_TO_VECTOR(staInstanceId_, payload);
 
-    auto rsp = SomeipMsgTransportWithReplyMsg(WIFI_STA_IFACE_GET_LINK_LAYER_STATS_REQ, payload);
+    auto rsp = SomeipMsgTransportWithReplyMsg(WIFI_STA_IFACE_GET_LINK_LAYER_STATS_REQ);
     if (rsp && WifiStaIfaceParseGetLinkLayerStatsCfm(rsp->getData(), rsp->getLength(), param))
         return {param.result, WifiParam2NdkStatus(param.status)};
 
@@ -371,145 +341,118 @@ std::pair<StaLinkLayerStats, ndk::ScopedAStatus> WifiStaIfaceRpc::getLinkLayerSt
 
 }
 
-ndk::ScopedAStatus WifiStaIfaceRpc::startRssiMonitoringInternal(int32_t cmd_id, int32_t max_rssi,
-                                                             int32_t min_rssi) {
-
+ndk::ScopedAStatus WifiStaIfaceRpc::startRssiMonitoringInternal(int32_t cmd_id,
+    int32_t max_rssi, int32_t min_rssi) {
     vector<uint8_t> payload;
     ndk::ScopedAStatus status;
 
     if (WifiStaIfaceSerializeStartRssiMonitoringReq(cmd_id, max_rssi, min_rssi, payload)) {
-        ADD_INT32_TO_VECTOR(staInstanceId_, payload);
-        status = SomeipMsgTransportWithReplyStatus(WIFI_STA_IFACE_START_RSSI_MONITORING_REQ , payload);
+        status = SomeipMsgTransportWithReplyStatus(WIFI_STA_IFACE_START_RSSI_MONITORING_REQ, payload);
     } else {
         status = createWifiStatus(WifiStatusCode::ERROR_UNKNOWN, "Proto message serialize failure");
     }
 
     return status;
-
 }
 
 ndk::ScopedAStatus WifiStaIfaceRpc::stopRssiMonitoringInternal(int32_t cmd_id) {
-
     vector<uint8_t> payload;
     ndk::ScopedAStatus status;
     if (WifiStaIfaceSerializeStopRssiMonitoringReq(cmd_id, payload)) {
-        ADD_INT32_TO_VECTOR(staInstanceId_, payload);
         status = SomeipMsgTransportWithReplyStatus(WIFI_STA_IFACE_STOP_RSSI_MONITORING_REQ, payload);
     } else {
-         status = createWifiStatus(WifiStatusCode::ERROR_UNKNOWN, "Proto message serialize failure");
+        status = createWifiStatus(WifiStatusCode::ERROR_UNKNOWN, "Proto message serialize failure");
     }
     return status;
 }
 
 std::pair<StaRoamingCapabilities, ndk::ScopedAStatus>
 WifiStaIfaceRpc::getRoamingCapabilitiesInternal() {
-
-    vector<uint8_t> payload;
     GetRoamingCapabilitiesCfmStaIfaceParam param;
 
-    ADD_INT32_TO_VECTOR(staInstanceId_, payload);
-    auto rsp = SomeipMsgTransportWithReplyMsg(WIFI_STA_IFACE_GET_ROAMING_CAPABILITIES_REQ, payload);
+    auto rsp = SomeipMsgTransportWithReplyMsg(WIFI_STA_IFACE_GET_ROAMING_CAPABILITIES_REQ);
     if (rsp && WifiStaIfaceParseGetRoamingCapabilitiesCfm(rsp->getData(), rsp->getLength(), param))
         return {param.result, WifiParam2NdkStatus(param.status)};
 
     return {StaRoamingCapabilities{}, createWifiStatus(WifiStatusCode::ERROR_UNKNOWN)};
-
 }
 
 ndk::ScopedAStatus WifiStaIfaceRpc::configureRoamingInternal(const StaRoamingConfig& config) {
-
     vector<uint8_t> payload;
     ndk::ScopedAStatus status;
     if (WifiStaIfaceSerializeConfigureRoamingReq(config, payload)) {
-        ADD_INT32_TO_VECTOR(staInstanceId_, payload);
         status = SomeipMsgTransportWithReplyStatus(WIFI_STA_IFACE_CONFIGURE_ROAMING_REQ, payload);
     } else {
          status = createWifiStatus(WifiStatusCode::ERROR_UNKNOWN, "Proto message serialize failure");
     }
     return status;
-
 }
 
 ndk::ScopedAStatus WifiStaIfaceRpc::setRoamingStateInternal(StaRoamingState state) {
-
     vector<uint8_t> payload;
     ndk::ScopedAStatus status;
     if (WifiStaIfaceSerializeSetRoamingStateReq(state, payload)) {
-        ADD_INT32_TO_VECTOR(staInstanceId_, payload);
         status = SomeipMsgTransportWithReplyStatus(WIFI_STA_IFACE_SET_ROAMING_STATE_REQ, payload);
-    } else
+    } else {
          status = createWifiStatus(WifiStatusCode::ERROR_UNKNOWN, "Proto message serialize failure");
+    }
 
     return status;
 }
 
 ndk::ScopedAStatus WifiStaIfaceRpc::enableNdOffloadInternal(bool enable) {
-
     vector<uint8_t> payload;
     ndk::ScopedAStatus status;
 
     if (WifiStaIfaceSerializeEnableNdOffloadReq(enable, payload)) {
-        ADD_INT32_TO_VECTOR(staInstanceId_, payload);
         status = SomeipMsgTransportWithReplyStatus(WIFI_STA_IFACE_ENABLE_ND_OFFLOAD_REQ, payload);
-    } else
-         status = createWifiStatus(WifiStatusCode::ERROR_UNKNOWN, "Proto message serialize failure");
+    } else {
+        status = createWifiStatus(WifiStatusCode::ERROR_UNKNOWN, "Proto message serialize failure");
+    }
 
     return status;
 }
 
 ndk::ScopedAStatus WifiStaIfaceRpc::startSendingKeepAlivePacketsInternal(
-        int32_t cmd_id, const std::vector<uint8_t>& ip_packet_data, char16_t ether_type,
-        const std::array<uint8_t, 6>& src_address, const std::array<uint8_t, 6>& dst_address,
-        int32_t period_in_ms) {
-
+    int32_t cmd_id, const std::vector<uint8_t>& ip_packet_data,
+    char16_t ether_type, const std::array<uint8_t, 6>& src_address,
+    const std::array<uint8_t, 6>& dst_address, int32_t period_in_ms) {
     vector<uint8_t> payload;
     ndk::ScopedAStatus status;
 
-    if (WifiStaIfaceSerializeStartSendingKeepAlivePacketsReq(cmd_id, ip_packet_data, ether_type, src_address,
-                                                             dst_address, period_in_ms, payload)) {
-        ADD_INT32_TO_VECTOR(staInstanceId_, payload);
+    if (WifiStaIfaceSerializeStartSendingKeepAlivePacketsReq(cmd_id,
+        ip_packet_data, ether_type, src_address,dst_address, period_in_ms, payload)) {
         status = SomeipMsgTransportWithReplyStatus(WIFI_STA_IFACE_START_SENDING_KEEP_ALIVE_PACKETS_REQ, payload);
-    }else
-         status = createWifiStatus(WifiStatusCode::ERROR_UNKNOWN, "Proto message serialize failure");
+    } else {
+        status = createWifiStatus(WifiStatusCode::ERROR_UNKNOWN, "Proto message serialize failure");
+    }
 
     return status;
 }
 
 ndk::ScopedAStatus WifiStaIfaceRpc::stopSendingKeepAlivePacketsInternal(int32_t cmd_id) {
-
     vector<uint8_t> payload;
     ndk::ScopedAStatus status;
     if (WifiStaIfaceSerializeStopSendingKeepAlivePacketsReq(cmd_id, payload)) {
-        ADD_INT32_TO_VECTOR(staInstanceId_, payload);
         status = SomeipMsgTransportWithReplyStatus(WIFI_STA_IFACE_STOP_SENDING_KEEP_ALIVE_PACKETS_REQ, payload);
-    } else
-         status = createWifiStatus(WifiStatusCode::ERROR_UNKNOWN, "Proto message serialize failure");
+    } else {
+        status = createWifiStatus(WifiStatusCode::ERROR_UNKNOWN, "Proto message serialize failure");
+    }
 
     return status;
 }
 
 ndk::ScopedAStatus WifiStaIfaceRpc::startDebugPacketFateMonitoringInternal() {
-
-    vector<uint8_t> payload;
-    ndk::ScopedAStatus status;
-
-    ADD_INT32_TO_VECTOR(staInstanceId_, payload);
-    status = SomeipMsgTransportWithReplyStatus(WIFI_STA_IFACE_START_DEBUG_PACKET_FATE_MONITORING_REQ, payload);
-
-    return status;
+    return SomeipMsgTransportWithReplyStatus(WIFI_STA_IFACE_START_DEBUG_PACKET_FATE_MONITORING_REQ);
 }
 
 std::pair<std::vector<WifiDebugTxPacketFateReport>, ndk::ScopedAStatus>
 WifiStaIfaceRpc::getDebugTxPacketFatesInternal() {
-
-    vector<uint8_t> payload;
     GetDebugTxPacketFatesCfmStaIfaceParam param;
 
-    ADD_INT32_TO_VECTOR(staInstanceId_, payload);
-    auto rsp = SomeipMsgTransportWithReplyMsg(WIFI_STA_IFACE_GET_DEBUG_TX_PACKET_FATES_REQ, payload);
+    auto rsp = SomeipMsgTransportWithReplyMsg(WIFI_STA_IFACE_GET_DEBUG_TX_PACKET_FATES_REQ);
     if (rsp && WifiStaIfaceParseGetDebugTxPacketFatesCfm(rsp->getData(), rsp->getLength(), param))
         return {param.result, WifiParam2NdkStatus(param.status)};
-
 
     return {std::vector<WifiDebugTxPacketFateReport>(),
             createWifiStatus(WifiStatusCode::ERROR_UNKNOWN)};
@@ -517,12 +460,9 @@ WifiStaIfaceRpc::getDebugTxPacketFatesInternal() {
 
 std::pair<std::vector<WifiDebugRxPacketFateReport>, ndk::ScopedAStatus>
 WifiStaIfaceRpc::getDebugRxPacketFatesInternal() {
-
-    vector<uint8_t> payload;
     GetDebugRxPacketFatesCfmStaIfaceParam param;
 
-    ADD_INT32_TO_VECTOR(staInstanceId_, payload);
-    auto rsp = SomeipMsgTransportWithReplyMsg(WIFI_STA_IFACE_GET_DEBUG_RX_PACKET_FATES_REQ, payload);
+    auto rsp = SomeipMsgTransportWithReplyMsg(WIFI_STA_IFACE_GET_DEBUG_RX_PACKET_FATES_REQ);
     if (rsp && WifiStaIfaceParseGetDebugRxPacketFatesCfm(rsp->getData(), rsp->getLength(), param))
         return {param.result, WifiParam2NdkStatus(param.status)};
 
@@ -531,12 +471,10 @@ WifiStaIfaceRpc::getDebugRxPacketFatesInternal() {
 }
 
 ndk::ScopedAStatus WifiStaIfaceRpc::setMacAddressInternal(const std::array<uint8_t, 6>& mac) {
-
     vector<uint8_t> payload;
     ndk::ScopedAStatus status;
 
     if (WifiStaIfaceSerializeSetMacAddressReq(mac, payload)) {
-        ADD_INT32_TO_VECTOR(staInstanceId_, payload);
         status = SomeipMsgTransportWithReplyStatus(WIFI_STA_IFACE_SET_MAC_ADDRESS_REQ, payload);
     } else {
         status = createWifiStatus(WifiStatusCode::ERROR_UNKNOWN, "Proto message serialize failure");
@@ -546,12 +484,8 @@ ndk::ScopedAStatus WifiStaIfaceRpc::setMacAddressInternal(const std::array<uint8
 }
 
 std::pair<std::array<uint8_t, 6>, ndk::ScopedAStatus> WifiStaIfaceRpc::getFactoryMacAddressInternal() {
-
-    vector<uint8_t> payload;
     GetFactoryMacAddressCfmStaIfaceParam param;
-
-    ADD_INT32_TO_VECTOR(staInstanceId_, payload);
-    auto rsp = SomeipMsgTransportWithReplyMsg(WIFI_STA_IFACE_GET_FACTORY_MAC_ADDRESS_REQ, payload);
+    auto rsp = SomeipMsgTransportWithReplyMsg(WIFI_STA_IFACE_GET_FACTORY_MAC_ADDRESS_REQ);
     if (rsp && WifiStaIfaceParseGetFactoryMacAddressCfm(rsp->getData(), rsp->getLength(), param)) {
         return {param.result, WifiParam2NdkStatus(param.status)};
     }
@@ -560,11 +494,10 @@ std::pair<std::array<uint8_t, 6>, ndk::ScopedAStatus> WifiStaIfaceRpc::getFactor
 }
 
 ndk::ScopedAStatus WifiStaIfaceRpc::setScanModeInternal(bool enable) {
-
     vector<uint8_t> payload;
     ndk::ScopedAStatus status;
+
     if (WifiStaIfaceSerializeSetScanModeReq(enable, payload)) {
-        ADD_INT32_TO_VECTOR(staInstanceId_, payload);
         status = SomeipMsgTransportWithReplyStatus(WIFI_STA_IFACE_SET_SCAN_MODE_REQ, payload);
     } else {
          status = createWifiStatus(WifiStatusCode::ERROR_UNKNOWN, "Proto message serialize failure");
@@ -574,12 +507,10 @@ ndk::ScopedAStatus WifiStaIfaceRpc::setScanModeInternal(bool enable) {
 }
 
 ndk::ScopedAStatus WifiStaIfaceRpc::setDtimMultiplierInternal(const int multiplier) {
-
     vector<uint8_t> payload;
     ndk::ScopedAStatus status;
 
     if (WifiStaIfaceSerializeSetDtimMultiplierReq(multiplier, payload)) {
-        ADD_INT32_TO_VECTOR(staInstanceId_, payload);
         status = SomeipMsgTransportWithReplyStatus(WIFI_STA_IFACE_SET_DTIM_MULTIPLIER_REQ, payload);
     } else {
          status = createWifiStatus(WifiStatusCode::ERROR_UNKNOWN, "Proto message serialize failure");

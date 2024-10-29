@@ -25,7 +25,6 @@
 #include "aidl_return_util.h"
 #include "aidl_struct_util.h"
 #include "wifi_status_util.h"
-#include "wifi_rpc_common.h"
 
 namespace aidl {
 namespace android {
@@ -34,9 +33,9 @@ namespace wifi {
 using aidl_return_util::validateAndCall;
 
 WifiApIfaceRpc::WifiApIfaceRpc(const std::string& ifname,
-    const std::vector<std::string>& instances, const int32_t apInstanceId)
-    : ifname_(ifname),
-      apInstanceId_(apInstanceId),
+    const std::vector<std::string>& instances, int32_t chipId, int32_t apInstanceId)
+    : WifiRpcRequest(chipId, apInstanceId),
+      ifname_(ifname),
       instances_(instances),
       is_valid_(true) {
 }
@@ -97,7 +96,6 @@ ndk::ScopedAStatus WifiApIfaceRpc::setCountryCodeInternal(const std::array<uint8
     ndk::ScopedAStatus status;
 
     if (WifiApIfaceSerializeSetCountryCodeReq(code, payload)) {
-        ADD_INT32_TO_VECTOR(apInstanceId_, payload);
 	status = SomeipMsgTransportWithReplyStatus(WIFI_AP_IFACE_SET_COUNTRY_CODE_REQ, payload);
     } else {
         status = createWifiStatus(WifiStatusCode::ERROR_UNKNOWN, "Proto message serialize failure");
@@ -111,7 +109,6 @@ ndk::ScopedAStatus WifiApIfaceRpc::setMacAddressInternal(const std::array<uint8_
     ndk::ScopedAStatus status;
 
     if (WifiApIfaceSerializeSetMacAddressReq(mac, payload)) {
-        ADD_INT32_TO_VECTOR(apInstanceId_, payload);
         status = SomeipMsgTransportWithReplyStatus(WIFI_AP_IFACE_SET_MAC_ADDRESS_REQ, payload);
     } else {
         status = createWifiStatus(WifiStatusCode::ERROR_UNKNOWN, "Proto message serialize failure");
@@ -122,12 +119,10 @@ ndk::ScopedAStatus WifiApIfaceRpc::setMacAddressInternal(const std::array<uint8_
 
 std::pair<std::array<uint8_t, 6>, ndk::ScopedAStatus> WifiApIfaceRpc::getFactoryMacAddressInternal(
         const std::string& ifaceName) {
-    vector<uint8_t> payload;
     ndk::ScopedAStatus status;
     GetFactoryMacAddressCfmApIfaceParam param;
 
-    ADD_INT32_TO_VECTOR(apInstanceId_, payload);
-    auto rsp = SomeipMsgTransportWithReplyMsg(WIFI_AP_IFACE_GET_FACTORY_MAC_ADDRESS_REQ, payload);
+    auto rsp = SomeipMsgTransportWithReplyMsg(WIFI_AP_IFACE_GET_FACTORY_MAC_ADDRESS_REQ);
     if (rsp && WifiApIfaceParseGetFactoryMacAddressCfm(rsp->getData(), rsp->getLength(), param))
         return {param.result, WifiParam2NdkStatus(param.status)};
 
@@ -135,18 +130,13 @@ std::pair<std::array<uint8_t, 6>, ndk::ScopedAStatus> WifiApIfaceRpc::getFactory
 }
 
 ndk::ScopedAStatus WifiApIfaceRpc::resetToFactoryMacAddressInternal() {
-    vector<uint8_t> payload;
-
-    ADD_INT32_TO_VECTOR(apInstanceId_, payload);
-    return SomeipMsgTransportWithReplyStatus(WIFI_AP_IFACE_RESET_TO_FACTORY_MAC_ADDRESS_REQ, payload);
+    return SomeipMsgTransportWithReplyStatus(WIFI_AP_IFACE_RESET_TO_FACTORY_MAC_ADDRESS_REQ);
 }
 
 std::pair<std::vector<std::string>, ndk::ScopedAStatus> WifiApIfaceRpc::getBridgedInstancesInternal() {
-    vector<uint8_t> payload;
     GetBridgedInstancesCfmApIfaceParam param;
 
-    ADD_INT32_TO_VECTOR(apInstanceId_, payload);
-    auto rsp = SomeipMsgTransportWithReplyMsg(WIFI_AP_IFACE_GET_BRIDGED_INSTANCES_REQ, payload);
+    auto rsp = SomeipMsgTransportWithReplyMsg(WIFI_AP_IFACE_GET_BRIDGED_INSTANCES_REQ);
     if (rsp && WifiApIfaceParseGetBridgedInstancesCfm(rsp->getData(), rsp->getLength(), param))
         return {param.result, WifiParam2NdkStatus(param.status)};
     return {std::vector<std::string>(), createWifiStatus(WifiStatusCode::ERROR_UNKNOWN)};
