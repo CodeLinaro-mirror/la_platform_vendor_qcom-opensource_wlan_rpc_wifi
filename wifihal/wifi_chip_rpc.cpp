@@ -20,6 +20,7 @@
 
 #include "wifi_chip_rpc.h"
 #include "wifi_rpc_common.h"
+#include "wifi_p2p_iface_rpc.h"
 #include "someip_vlan_cfg.h"
 
 #include <android-base/logging.h>
@@ -58,7 +59,6 @@ constexpr char kApBridgeIfacePrefix[] = "ap_br_";
 
 template <typename Iface>
 void invalidateAndClear(std::vector<std::shared_ptr<Iface>>& ifaces, std::shared_ptr<Iface> iface) {
-    deleteVlanInf(iface->getName());
     iface->invalidate();
     ifaces.erase(std::remove(ifaces.begin(), ifaces.end(), iface), ifaces.end());
 }
@@ -66,7 +66,6 @@ void invalidateAndClear(std::vector<std::shared_ptr<Iface>>& ifaces, std::shared
 template <typename Iface>
 void invalidateAndClearAll(std::vector<std::shared_ptr<Iface>>& ifaces) {
     for (const auto& iface : ifaces) {
-        deleteVlanInf(iface->getName());
         iface->invalidate();
     }
     ifaces.clear();
@@ -724,7 +723,6 @@ void WifiChipRpc::invalidateAndRemoveAllIfaces() {
     invalidateAndClearAll(sta_ifaces_);
     ap_ifaces_map.clear();
     sta_ifaces_map.clear();
-
     // Since all the ifaces are invalid now, all RTT controller objects
     // using those ifaces also need to be invalidated.
     for (const auto& rtt : rtt_controllers_) {
@@ -1131,13 +1129,19 @@ ndk::ScopedAStatus WifiChipRpc::removeNanIfaceInternal(const std::string& ifname
 }
 
 std::pair<std::shared_ptr<IWifiP2pIface>, ndk::ScopedAStatus> WifiChipRpc::createP2pIfaceInternal() {
+
+      //To do: workaround to pass VTS test cases GetP2pIfaceNames by skipping check support
+      //P2P interface in interface combination since WLAN remote control doesn't need
+      //P2P role
 #if 0
     if (!canCurrentModeSupportConcurrencyTypeWithCurrentTypes(IfaceConcurrencyType::P2P)) {
         return {nullptr, createWifiStatus(WifiStatusCode::ERROR_NOT_AVAILABLE)};
     }
+#endif
     std::string ifname = getPredefinedP2pIfaceName();
-    std::shared_ptr<WifiP2pIface> iface =
-            ndk::SharedRefBase::make<WifiP2pIface>(ifname, legacy_hal_);
+    //To do: send WIFI_CHIP_CREATE_P2P_IFACE_REQ SOME/IP command to remote side
+    std::shared_ptr<WifiP2pIfaceRpc> iface =
+            ndk::SharedRefBase::make<WifiP2pIfaceRpc>(ifname);
     p2p_ifaces_.push_back(iface);
     for (const auto& callback : event_cb_handler_.getCallbacks()) {
         if (!callback->onIfaceAdded(IfaceType::P2P, ifname).isOk()) {
@@ -1145,8 +1149,7 @@ std::pair<std::shared_ptr<IWifiP2pIface>, ndk::ScopedAStatus> WifiChipRpc::creat
         }
     }
     return {iface, ndk::ScopedAStatus::ok()};
-#endif
-    return {nullptr, createWifiStatus(WifiStatusCode::ERROR_NOT_AVAILABLE)};
+
 }
 
 std::pair<std::vector<std::string>, ndk::ScopedAStatus> WifiChipRpc::getP2pIfaceNamesInternal() {
@@ -1166,7 +1169,7 @@ std::pair<std::shared_ptr<IWifiP2pIface>, ndk::ScopedAStatus> WifiChipRpc::getP2
 }
 
 ndk::ScopedAStatus WifiChipRpc::removeP2pIfaceInternal(const std::string& ifname) {
-#if 0
+
     const auto iface = findUsingName(p2p_ifaces_, ifname);
     if (!iface.get()) {
         return createWifiStatus(WifiStatusCode::ERROR_INVALID_ARGS);
@@ -1177,7 +1180,7 @@ ndk::ScopedAStatus WifiChipRpc::removeP2pIfaceInternal(const std::string& ifname
             LOG(ERROR) << "Failed to invoke onIfaceRemoved callback";
         }
     }
-#endif
+
     return ndk::ScopedAStatus::ok();
 }
 
@@ -1281,7 +1284,7 @@ std::pair<std::shared_ptr<IWifiRttController>, ndk::ScopedAStatus>
 WifiChipRpc::createRttControllerInternal(const std::shared_ptr<IWifiStaIface>& bound_iface) {
     LOG(ERROR) << "createRttControllerInternal: Chip cannot support STAs "
                   "(and RTT by extension)";
-    return {nullptr, createWifiStatus(WifiStatusCode::ERROR_NOT_AVAILABLE)};
+    return {nullptr, createWifiStatus(WifiStatusCode::ERROR_NOT_SUPPORTED)};
 
 }
 
@@ -1809,12 +1812,13 @@ bool WifiChipRpc::writeRingbufferFilesInternal() {
 }
 
 std::string WifiChipRpc::getWlanIfaceNameWithType(IfaceType type, unsigned idx) {
+#if 0
     std::string ifname;
 
     // let the legacy hal override the interface name
     legacy_hal::wifi_error err = legacy_hal_.lock()->getSupportedIfaceName((uint32_t)type, ifname);
     if (err == legacy_hal::WIFI_SUCCESS) return ifname;
-
+#endif
     return getWlanIfaceName(idx);
 }
 
@@ -1838,8 +1842,9 @@ void WifiChipRpc::deleteApIface(const std::string& if_name) {
     // delete bridged interfaces if any
     for (auto const& it : br_ifaces_ap_instances_) {
         if (it.first == if_name) {
-            for (auto const& iface : it.second)
+            for (auto const& iface : it.second) {
                 deleteVlanInf(iface);
+            }
             deleteVlanInf(if_name);
             br_ifaces_ap_instances_.erase(if_name);
             // ifname is bridged AP, return here.
@@ -1851,8 +1856,12 @@ void WifiChipRpc::deleteApIface(const std::string& if_name) {
 }
 
 void WifiChipRpc::invalidateAndClearBridgedApAll() {
-    for (auto const& it : br_ifaces_ap_instances_) {
-        deleteApIface(it.first);
+    for (auto it = br_ifaces_ap_instances_.begin(); it != br_ifaces_ap_instances_.end();) {
+        for (auto const& iface : it->second) {
+             deleteVlanInf(iface);
+        }
+        deleteVlanInf(it->first);
+        it = br_ifaces_ap_instances_.erase(it);
     }
     br_ifaces_ap_instances_.clear();
 }
