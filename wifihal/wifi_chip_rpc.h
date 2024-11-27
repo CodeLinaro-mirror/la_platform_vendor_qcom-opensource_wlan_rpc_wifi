@@ -36,7 +36,7 @@
 #include "wifi_legacy_hal.h"
 #include "wifi_mode_controller.h"
 #include "wifi_nan_iface.h"
-#include "wifi_p2p_iface.h"
+#include "wifi_p2p_iface_rpc.h"
 #include "wifi_rtt_controller.h"
 #include "wifi_rpc_common.h"
 #include "wifi_sta_iface_rpc.h"
@@ -270,7 +270,7 @@ class WifiChipRpc : public BnWifiChip, public WifiRpcRequest {
     std::vector<std::shared_ptr<WifiApIfaceRpc>> ap_ifaces_;
     std::map<std::shared_ptr<WifiApIfaceRpc>, int32_t> ap_ifaces_map;
     std::vector<std::shared_ptr<WifiNanIface>> nan_ifaces_;
-    std::vector<std::shared_ptr<WifiP2pIface>> p2p_ifaces_;
+    std::vector<std::shared_ptr<WifiP2pIfaceRpc>> p2p_ifaces_;
     std::vector<std::shared_ptr<WifiStaIfaceRpc>> sta_ifaces_;
 	std::map<std::shared_ptr<WifiStaIfaceRpc>, int32_t> sta_ifaces_map;
     std::vector<std::shared_ptr<WifiRttController>> rtt_controllers_;
