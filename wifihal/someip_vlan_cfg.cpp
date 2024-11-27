@@ -31,12 +31,12 @@ bool setIfaceUpState(const std::string if_name, bool request_up)
     return iface_tool->SetUpState(if_name.c_str(), request_up);
 }
 
-bool waitForEthInfUp()
+bool waitForEthInfExists()
 {
    //wait at most 100 * 100000 us = 10 seconds
    int count = WAIT_NUM_COUNT_INTERVAL;
    do {
-       if (::android::netdevice::isUp(getEthIfName())) {
+       if (::android::netdevice::exists(getEthIfName())) {
            return true;
         }
 
@@ -44,6 +44,7 @@ bool waitForEthInfUp()
 
    } while(--count > 0);
 
+   LOG(ERROR) << "ethernet interface don't exist";
    return false;
 }
 
