@@ -43,7 +43,9 @@ using aidl_sync_util::acquireGlobalLock;
 using feature_flags::WifiFeatureFlags;
 
 WifiRpc::WifiRpc()
-    : WifiRpcRequest(), feature_flags_(std::make_shared<WifiFeatureFlags>()) {
+    : WifiRpcRequest(),
+      feature_flags_(std::make_shared<WifiFeatureFlags>()),
+      run_state_(RunState::STOPPED) {
 }
 
 WifiRpc::~WifiRpc() {
@@ -62,8 +64,8 @@ ndk::ScopedAStatus WifiRpc::registerEventCallback(
 }
 
 ndk::ScopedAStatus WifiRpc::isStarted(bool* _aidl_return) {
-    return validateAndCall(this, WifiStatusCode::ERROR_UNKNOWN, &WifiRpc::isStartedInternal,
-                           _aidl_return);
+    *_aidl_return = (run_state_ != RunState::STOPPED);
+    return ndk::ScopedAStatus::ok();
 }
 
 ndk::ScopedAStatus WifiRpc::start() {
@@ -126,6 +128,11 @@ std::pair<bool, ndk::ScopedAStatus> WifiRpc::isStartedInternal() {
 }
 
 ndk::ScopedAStatus WifiRpc::startInternal() {
+    if (run_state_ == RunState::STARTED) {
+        return ndk::ScopedAStatus::ok();
+    } else if (run_state_ == RunState::STOPPING) {
+        return createWifiStatus(WifiStatusCode::ERROR_NOT_AVAILABLE, "HAL is stopping");
+    }
     ndk::ScopedAStatus wifi_status = wifiRpcStart();
     if (wifi_status.isOk()) {
         // Register the callback for subsystem restart
@@ -152,7 +159,7 @@ ndk::ScopedAStatus WifiRpc::startInternal() {
         chips_.push_back(
                 WifiChipRpc::create(chipId, chipId == kPrimaryChipId, feature_flags_, on_subsystem_restart_callback, false));
         chipId++;
-
+        run_state_ = RunState::STARTED;
         for (const auto& callback : event_cb_handler_.getCallbacks()) {
             if (!callback->onStart().isOk()) {
                 LOG(ERROR) << "Failed to invoke onStart callback";
@@ -181,6 +188,11 @@ ndk::ScopedAStatus WifiRpc::wifiRpcStart()
 
 ndk::ScopedAStatus WifiRpc::stopInternal(
         /* NONNULL */ std::unique_lock<std::recursive_mutex>* lock) {
+    if (run_state_ == RunState::STOPPED) {
+        return ndk::ScopedAStatus::ok();
+    } else if (run_state_ == RunState::STOPPING) {
+        return createWifiStatus(WifiStatusCode::ERROR_NOT_AVAILABLE, "HAL is stopping");
+    }
     // Clear the chip object and its child objects since the HAL is now
     // stopped.
     for (auto& chip : chips_) {
@@ -215,7 +227,11 @@ ndk::ScopedAStatus WifiRpc::stopInternal(
 
 ndk::ScopedAStatus WifiRpc::wifiRpcStop()
 {
-    return SomeipMsgTransportWithReplyStatus(WIFI_STOP_REQ);
+    run_state_ = RunState::STOPPING;
+    auto status = SomeipMsgTransportWithReplyStatus(WIFI_STOP_REQ);
+    run_state_ = RunState::STOPPED;
+
+    return status;
 }
 
 std::pair<std::vector<int32_t>, ndk::ScopedAStatus> WifiRpc::getChipIdsInternal() {
