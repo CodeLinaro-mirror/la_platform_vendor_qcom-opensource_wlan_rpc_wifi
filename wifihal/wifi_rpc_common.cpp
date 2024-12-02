@@ -311,7 +311,8 @@ std::shared_ptr<BnWifi> createWifiRpc()
         return iwifi_rpc;
     }
 
-    if (waitForEthInfUp()) {
+    //VLAN creation depends on ethernet interface exist
+    if (waitForEthInfExists()) {
         createVlanInf(kSomeIpMsgIfName, kSomeIpMsgVlanId);
     } else {
         ALOGE("fail to create VLAN interface %s for SOME/IP message",

@@ -15,7 +15,7 @@ constexpr uint16_t kSecondaryStaVlanId = 42;
 constexpr uint16_t kChmBrApVlanId = 43;
 constexpr uint16_t kCemBrApVlanId = 47;
 
-bool waitForEthInfUp();
+bool waitForEthInfExists();
 
 bool createVlanInf(const std::string ifname, uint16_t id = 0);
 
