@@ -31,15 +31,13 @@ using std::map;
 
 using  LibInterceptedSocket = ::android::nlinterceptor::InterceptedSocket;
 
-using  SomeipPayloadQueue = ::android::nlinterceptor::SomeipPayloadQueue;
-
 void nlinterceptorRpcInit();
 
 void nlinterceptorRpcDeinit();
 
 bool isConnectionAvailableOverPolling();
 
-void registerRemoteSocket(int32_t nlFamily, int32_t pid, std::shared_ptr<SomeipPayloadQueue> nlmsgFromRemoteQueue);
+void registerRemoteSocket(LibInterceptedSocket socket, std::shared_ptr<::android::nlinterceptor::InterceptorRelayRpc> interceptorRelayRpc);
 
 bool SomeipMsgTransportWithoutReply(uint16_t type, vector<uint8_t>& payload);
 

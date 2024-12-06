@@ -21,33 +21,43 @@ using qti::hal::rpc::SomeipMessage;
 static std::shared_ptr<SomeipClient> client;
 
 //map remote netlink socket pid to its nlmsg recevie queue
-static map<LibInterceptedSocket, std::shared_ptr<SomeipPayloadQueue>> maps;
+static map<LibInterceptedSocket, std::shared_ptr<::android::nlinterceptor::InterceptorRelayRpc>> maps;
 
 static std::vector<uint16_t> interceptor_event_ids = {
     INTERCEPTOR_ON_RECEIVE_RESPONSE_IND,
     INTERCEPTOR_ON_RECEIVE_SUBCRIBLE_IND
 };
 
-static void handleExtractAsyncMessage(uint8_t *data, size_t length)
+static void handleExtractAsyncMessage(std::shared_ptr<SomeipMessage> message)
 {
-    NlmsgInfo  msgInfo;
-    if (DeserializeNlmsgInfo(data, length, msgInfo)) {
-        LibInterceptedSocket socket(msgInfo.nlFamily, msgInfo.pid);
-        auto socketIt = maps.find(socket);
-        if (socketIt != maps.end()) {
-            auto& nlmsgQueue = socketIt->second;
-            nlmsgQueue->push(std::make_shared<std::vector<uint8_t>>(msgInfo.nlmsg));
-        } else {
-            ALOGE("%s: not found msg queue for nlSocket(nlfamily： %u, pid: %u)",
-                  __func__, uint32_t(msgInfo.nlFamily), uint32_t(msgInfo.pid));
-        }
+    auto length = message->getLength();
+    auto data = message->getData();
+    //message payload construct in below sequence:
+    //{int32_t nlFamily, int32_t pid,  std::vector<uint8_t> nlmsg}
+    //Note: nlmsg comes from kernel and its length % 4 = 0
+    if (length <= 8 || length % 4 != 0 || length > 65536) {
+         LOG(ERROR) << "SOME/IP message payload length is invalid  " << length;
+         return;
+    }
+
+    NlmsgInfo msgInfo;
+    std::memcpy(&msgInfo.nlFamily, data, sizeof(uint32_t));
+    std::memcpy(&msgInfo.pid, data + sizeof(uint32_t), sizeof(uint32_t));
+    LibInterceptedSocket socket(msgInfo.nlFamily, msgInfo.pid);
+    auto socketIt = maps.find(socket);
+    if (socketIt != maps.end()) {
+      auto interceptorRpc = socketIt->second;
+      interceptorRpc->handleNlmsgFromRemote(data, length);
+    } else {
+        ALOGE("%s: not found msg queue for nlSocket(nlfamily：%u, pid: %u)",
+               __func__, msgInfo.nlFamily, msgInfo.pid);
     }
 }
 
 static void interceptorSomeipMessageCallback(std::shared_ptr<SomeipMessage> message)
 {
     if (message && message->isEvent()) {
-        handleExtractAsyncMessage(message->getData(), message->getLength());
+        handleExtractAsyncMessage(message);
     }
 }
 
@@ -119,14 +129,15 @@ bool isConnectionAvailableOverPolling()
     return false;
 }
 
-void registerRemoteSocket(int32_t nlFamily, int32_t pid, std::shared_ptr<SomeipPayloadQueue> nlmsgFromRemoteQueue)
+void registerRemoteSocket(LibInterceptedSocket socket,
+       std::shared_ptr<::android::nlinterceptor::InterceptorRelayRpc> interceptorRelayRpc)
 {
     //if key of maps is the same, overwrite the value stored in map.
     //remote side will not create socket after already creating two sockets.
     //that means local side will always maintain two remote pid and two queues.
     //once wificond restarts, need to overwrite the nlmsgFromRemoteQueue stored in maps
     //since LibInterceptedSocket(nlFamily, pid) is the same.
-    maps[LibInterceptedSocket(nlFamily, pid)] = nlmsgFromRemoteQueue;
+    maps[socket] = interceptorRelayRpc;
 }
 
 bool SomeipMsgTransportWithoutReply(uint16_t type, vector<uint8_t>& payload)

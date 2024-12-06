@@ -52,8 +52,8 @@ ndk::ScopedAStatus NetlinkInterceptorRpc::createSocket(
     auto clientNlPid = static_cast<uint32_t>(clientNlPidAidl);
     uint32_t interceptorNlPid = 0;
 
-    std::unique_ptr<InterceptorRelayRpc> interceptor =
-        std::make_unique<InterceptorRelayRpc>(nlFamily, clientNlPid, clientName);
+    std::shared_ptr<InterceptorRelayRpc> interceptor =
+        std::make_shared<InterceptorRelayRpc>(nlFamily, clientNlPid, clientName);
 
     interceptorNlPid = interceptor->getPid();
 
@@ -79,10 +79,13 @@ ndk::ScopedAStatus NetlinkInterceptorRpc::createSocket(
                    << ", " << "clientName = " << clientName
                    << ", " << "interceptorNlPid = " << interceptorNlPid;
 
-    if (!interceptor->CreateSocketRpc()) {
+    std::pair<bool, LibInterceptedSocket> remoteSocket = interceptor->CreateSocketRpc();
+    if (!remoteSocket.first) {
         LOG(ERROR) << "Failed to create a Netlink socket in remote side";
         return ndk::ScopedAStatus(AStatus_fromStatus(::android::UNKNOWN_ERROR));
     }
+
+    registerRemoteSocket(remoteSocket.second, interceptor);
 
     if (!interceptor->start()) {
         LOG(ERROR) << "Failed to start interceptor thread!";
@@ -90,8 +93,7 @@ ndk::ScopedAStatus NetlinkInterceptorRpc::createSocket(
     }
 
     if (!mClientMap
-             .emplace(InterceptedSocket(nlFamily, interceptorNlPid),
-                      std::move(interceptor))
+             .emplace(InterceptedSocket(nlFamily, interceptorNlPid), interceptor)
              .second) {
         // If this happens, it is very bad.
         LOG(FATAL) << "Failed to insert interceptor instance with pid "
@@ -128,8 +130,8 @@ ndk::ScopedAStatus NetlinkInterceptorRpc::subscribeGroup(
     auto nlGroup = static_cast<uint32_t>(nlGroupAidl);
 
     LOG(DEBUG) << "NetlinkInterceptorRpc::subscribeGroup: nlFamily:  " << sock.nlFamily
-	           << " portId: " << sock.portId 
-			   << "nlGroup: " << nlGroup;
+               << " portId: " << sock.portId
+               << " nlGroup: " << nlGroup;
 
     auto interceptorIt = mClientMap.find(sock);
     if (interceptorIt == mClientMap.end()) {
