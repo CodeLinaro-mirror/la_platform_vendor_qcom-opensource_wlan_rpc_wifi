@@ -52,6 +52,11 @@ bool QtiWifiRpc::isValid() {
                            &QtiWifiRpc::doQtiWifiCmdInternal, _aidl_return, iface, cmd);
 }
 
+std::set<std::shared_ptr<IQtiWifiCallback>> QtiWifiRpc::getEventCallbacks()
+{
+    return event_cb_handler_.getCallbacks();
+}
+
 ::ndk::ScopedAStatus QtiWifiRpc::registerQtiWifiCallbackInternal(
         const std::shared_ptr<IQtiWifiCallback>& callback) {
     if (!event_cb_handler_.addCallback(callback)) {
