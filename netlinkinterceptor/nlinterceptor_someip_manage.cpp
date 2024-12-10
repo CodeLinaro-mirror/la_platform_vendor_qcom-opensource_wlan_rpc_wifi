@@ -47,8 +47,6 @@ static void handleExtractAsyncMessage(uint8_t *data, size_t length)
 static void interceptorSomeipMessageCallback(std::shared_ptr<SomeipMessage> message)
 {
     if (message && message->isEvent()) {
-        ALOGD("Recv event methodID: 0x%0x, payload length: %d",
-              message->getMethodId(), message->getLength());
         handleExtractAsyncMessage(message->getData(), message->getLength());
     }
 }
@@ -136,8 +134,6 @@ bool SomeipMsgTransportWithoutReply(uint16_t type, vector<uint8_t>& payload)
     if (!client)
         return false;
 
-    ALOGD("Send request method: 0x%4x length: %d", type, payload.size());
-
     auto request = std::make_shared<SomeipMessage>(
         SomeipMessage::createRequest(WIFI_COND_SERVICE_ID,
             INTERCEPTOR_INSTANCE_ID, type, payload, true));
@@ -148,8 +144,6 @@ std::shared_ptr<SomeipMessage> SomeipMsgTransportWithReplyMsg(uint16_t type, vec
 {
     if (!client)
         return nullptr;
-
-    ALOGD("Send request method: 0x%4x length: %d", type, payload.size());
 
     auto request = std::make_shared<SomeipMessage>(
         SomeipMessage::createRequest(WIFI_COND_SERVICE_ID,
