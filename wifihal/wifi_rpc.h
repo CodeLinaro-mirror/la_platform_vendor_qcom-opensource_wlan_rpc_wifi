@@ -87,7 +87,7 @@ class WifiRpc : public BnWifi, public WifiRpcRequest {
 
     std::shared_ptr<feature_flags::WifiFeatureFlags> feature_flags_;
     // run_states maintained in remote side
-	//RunState run_state_;
+    RunState run_state_;
     std::vector<std::shared_ptr<WifiChipRpc>> chips_;
     aidl_callback_util::AidlCallbackHandler<IWifiEventCallback> event_cb_handler_;
 
