@@ -15,8 +15,8 @@ using std::vector;
 typedef struct
 {
     int32_t nlFamily;
-	int32_t pid;
-	vector<uint8_t> nlmsg;
+    int32_t pid;
+    vector<uint8_t> nlmsg;
 } NlmsgInfo;
 
 bool SerializeNlmsgInfo(const NlmsgInfo& msg, vector<uint8_t>& payload);
