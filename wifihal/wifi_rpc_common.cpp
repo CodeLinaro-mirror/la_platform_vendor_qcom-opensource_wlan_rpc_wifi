@@ -4,6 +4,8 @@
  */
 
 #include <aidl/android/hardware/wifi/WifiStatusCode.h>
+#include <android/binder_process.h>
+#include <android/binder_manager.h>
 #include <android-base/logging.h>
 #include <someip_common_def.h>
 #include <utils/Log.h>
@@ -241,14 +243,44 @@ static void WifiHalRpcInitEventHandler()
         &handleWifiStaIfaceEventOnRssiThresholdBreached;
 }
 
+static bool createAndRegisterAidlService() {
+    iwifi_rpc = ndk::SharedRefBase::make<WifiRpc>();
+    if (!iwifi_rpc)
+        return false;
+
+    ALOGD("Add Wifi HAL RPC service");
+    std::string instance =
+        std::string() + aidl::android::hardware::wifi::WifiRpc::descriptor + "/default";
+
+    //To do: need to consider register lazy service in android.hardware.wifi-service-lazy
+    if (AServiceManager_addService(
+        iwifi_rpc->asBinder().get(), instance.c_str()) != STATUS_OK) {
+        return false;
+     }
+
+     return true;
+}
+
 static void WifiHalRpcAvailabilityHandler(int32_t service_id,
     int32_t instance_id, bool available)
 {
     ALOGI("RPC service [%04x:%04x] %s.", service_id, instance_id,
         available ? "available" : "unavailable");
 
-    if (!available)
+    if (available) {
+        if (!createAndRegisterAidlService())
+            ALOGE("Fail to register wifi HAL");
+    } else {
+        //Note: Here unavailable means available -> unavailable.
+        //If the initial state is unavailable, it will not go here
+        if (client) {
+            client->stop();
+            client->deinit();
+            client.reset();
+            Someip::destroy();
+        }
         LOG(FATAL) << "SOMEIP connection lost";
+    }
 }
 
 static void WifiHalRpcEventHandler(std::shared_ptr<SomeipMessage> event)
@@ -304,13 +336,8 @@ static std::string getSomeipAppName()
 #endif
 }
 
-std::shared_ptr<BnWifi> createWifiRpc()
+bool wifiRpcServiceStart()
 {
-    if (iwifi_rpc) {
-        ALOGI("Wifi hal rpc already started");
-        return iwifi_rpc;
-    }
-
     //VLAN creation depends on ethernet interface exist
     if (waitForEthInfExists()) {
         createVlanInf(kSomeIpMsgIfName, kSomeIpMsgVlanId);
@@ -330,15 +357,14 @@ std::shared_ptr<BnWifi> createWifiRpc()
 
     Someip::setup(callback);
     client = std::make_shared<SomeipClient>(getSomeipAppName(), context);
+
     if (!client || !client->start(true)) {
         ALOGE("Wifi hal someip client start fail");
         Someip::destroy();
-        return nullptr;
+        return false;
     }
 
-    iwifi_rpc = ndk::SharedRefBase::make<WifiRpc>();
-
-    return iwifi_rpc;
+    return true;
 }
 
 void wifiRpcDeinit()

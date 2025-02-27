@@ -4,17 +4,4 @@
 
 #pragma once
 
-#include <aidl/android/hardware/wifi/BnWifi.h>
-
-using aidl::android::hardware::wifi::BnWifi;
-
-/**
- * Create wifi AIDL instance for RPC
- *
- *   interfaces: wifi interface
- *
- *   return: wifi AIDL instance for RPC
- */
-std::shared_ptr<BnWifi> createWifiRpc();
-
-bool isWifiSomeIPConnectionAvailable();
+bool wifiRpcServiceStart();
