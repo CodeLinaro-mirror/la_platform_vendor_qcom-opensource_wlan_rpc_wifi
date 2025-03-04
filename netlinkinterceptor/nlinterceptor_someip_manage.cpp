@@ -49,8 +49,8 @@ static void handleExtractAsyncMessage(std::shared_ptr<SomeipMessage> message)
       auto interceptorRpc = socketIt->second;
       interceptorRpc->handleNlmsgFromRemote(data, length);
     } else {
-        ALOGE("%s: not found msg queue for nlSocket(nlfamily：%u, pid: %u)",
-               __func__, msgInfo.nlFamily, msgInfo.pid);
+        LOG(ERROR) << "handleExtractAsyncMessage: not found msg queue for nlSocket(nlfamily："
+               << msgInfo.nlFamily << " pid: " <<  msgInfo.pid << ")";
     }
 }
 
@@ -64,23 +64,30 @@ static void interceptorSomeipMessageCallback(std::shared_ptr<SomeipMessage> mess
 static void interceptorConnectionAvailableCallback(uint16_t service_id, uint16_t instance_id, bool available)
 {
 
-    ALOGI("interceptor rpc service [%04x:%04x] %s", service_id, instance_id,
-          available ? "available" : "unavailable");
+    LOG(INFO) << "RPC service ["  << std::hex << service_id
+        << "." << instance_id << "] is " <<
+        (available ? "available" : "unavailable");
 
     if (available) {
-       ALOGI("SOMEIP connection available.");
-       property_set("ctl.start", "wificond");
+        LOG(INFO) << "SOMEIP connection available.";
+        property_set("ctl.start", "wificond");
     } else {
-       ALOGI("SOMEIP connection unavailable.");
-       property_set("ctl.stop", "wificond");
-       LOG(FATAL) << "stop wificond, SOMEIP connection lost";
+        LOG(INFO) << "SOMEIP connection unavailable.";
+        property_set("ctl.stop", "wificond");
+        if (client) {
+            client->stop();
+            client->deinit();
+            client.reset();
+            Someip::destroy();
+        }
+        LOG(FATAL) << "stop wificond, SOMEIP connection lost";
     }
 }
 
 void nlinterceptorRpcInit()
 {
     if (client) {
-        ALOGI("nlinterceptor rpc client already created");
+        LOG(INFO) << "nlinterceptor rpc client already created";
         return;
     }
 
@@ -92,7 +99,7 @@ void nlinterceptorRpcInit()
     Someip::setup(callback);
     client = std::make_shared<SomeipClient>(INTERCEPTOR_CLIENT_APP_NAME, context);
     if (!client || !client->start(true)) {
-        ALOGE("nlinterceptor rpc client start fail");
+        LOG(ERROR) << "nlinterceptor rpc client start fail";
         client = nullptr;
         Someip::destroy();
     }
@@ -116,7 +123,7 @@ bool isConnectionAvailableOverPolling()
     uint32_t wait_interval_sec = 1;
     while (total_wait_sec < (MAX_WAIT_CONNECT_AVAILABLE_SEC + 1)) {
         if (client && client->isServiceAvailable()) {
-            ALOGD("SOMEIP connection available after sec %u", total_wait_sec);
+            LOG(DEBUG) << "SOMEIP connection available after sec " <<  total_wait_sec;
             return true;
         }
 
@@ -125,7 +132,7 @@ bool isConnectionAvailableOverPolling()
         total_wait_sec += wait_interval_sec;
     }
 
-    ALOGE("SOMEIP connection timeout after sec %u", MAX_WAIT_CONNECT_AVAILABLE_SEC);
+    LOG(ERROR) << "SOMEIP connection timeout after sec " << MAX_WAIT_CONNECT_AVAILABLE_SEC;
     return false;
 }
 
@@ -160,11 +167,6 @@ std::shared_ptr<SomeipMessage> SomeipMsgTransportWithReplyMsg(uint16_t type, vec
         SomeipMessage::createRequest(WIFI_COND_SERVICE_ID,
             INTERCEPTOR_INSTANCE_ID, type, payload, true));
     auto reply = client->sendRequestAndWaitForReply(request);
-
-    if (reply)
-        ALOGD("Recv response method: 0x%04x length: %d", reply->getMethodId(), reply->getLength());
-    else
-        ALOGE("No response for request method: 0x%4x", type);
 
     return reply;
 }
