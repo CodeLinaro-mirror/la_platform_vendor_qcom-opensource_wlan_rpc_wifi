@@ -4,39 +4,24 @@
  */
 
 #include "netlink_msg_info.h"
-#include "common_util.h"
-#include "nlmsgInfo.pb.h"
-
-using NlmsgInfoProto = netlink::msgInfo::NlmsgInfo;
-
-template<typename ProtoMessageType>
-static bool ProtoMessageSerialize(const ProtoMessageType& msg, vector<uint8_t>& payload)
-{
-    size_t length = msg.ByteSizeLong();
-    payload.resize(length);
-
-    return (msg.SerializeToArray(payload.data(), length));
-}
+#include <cstring>
 
 bool SerializeNlmsgInfo(const NlmsgInfo& msg, vector<uint8_t>& payload)
 {
-    NlmsgInfoProto nlmsgProto;
-    nlmsgProto.set_nlfamily(msg.nlFamily);
-    nlmsgProto.set_pid(msg.pid);
-    string* str = nlmsgProto.mutable_nlmsg();
-    Vector2String(msg.nlmsg, *str);
-    return ProtoMessageSerialize(nlmsgProto, payload);
+    payload.resize(2 * sizeof(int32_t) + msg.nlmsg.size());
+    std::memcpy(payload.data(), &msg.nlFamily, sizeof(int32_t));
+    std::memcpy(payload.data() + sizeof(int32_t), &msg.pid, sizeof(int32_t));
+    std::memcpy(payload.data() + 2 * sizeof(int32_t), msg.nlmsg.data(), msg.nlmsg.size());
+    return true;
 }
 
 bool DeserializeNlmsgInfo(uint8_t* data, size_t length, NlmsgInfo& msg)
 {
-    NlmsgInfoProto nlmsgProto;
-    bool ret = nlmsgProto.ParseFromArray(data, length);
-    if (ret) {
-        msg.nlFamily = nlmsgProto.nlfamily();
-        msg.pid = nlmsgProto.pid();
-        String2Vector(nlmsgProto.nlmsg(), msg.nlmsg);
-    }
-
-    return ret;
+    if (length <= 2 * sizeof(int32_t))
+        return false;
+    std::memcpy(&msg.nlFamily, data, sizeof(int32_t));
+    std::memcpy(&msg.pid, data + sizeof(int32_t), sizeof(int32_t));
+    msg.nlmsg.resize(length - 2 * sizeof(int32_t));
+    std::memcpy(msg.nlmsg.data(), data + 2 * sizeof(int32_t), msg.nlmsg.size());
+    return true;
 }

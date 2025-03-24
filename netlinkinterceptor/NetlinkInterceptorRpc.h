@@ -31,8 +31,7 @@ class InterceptorRelayRpc;
 
 class NetlinkInterceptorRpc
     : public ::aidl::android::hardware::net::nlinterceptor::BnInterceptor {
-    using ClientMap =
-        std::map<InterceptedSocket, std::unique_ptr<InterceptorRelayRpc>>;
+    using ClientMap = std::map<InterceptedSocket, std::shared_ptr<InterceptorRelayRpc>>;
 
     using AidlInterceptedSocket =
         ::aidl::android::hardware::net::nlinterceptor::InterceptedSocket;

@@ -104,9 +104,84 @@ cc_library_shared {
         "wifi_chip_rpc.cpp",
         "wifi_rpc_common.cpp",
         "wifi_ap_iface_rpc.cpp",
-        "wifi_sta_iface_rpc.cpp"
+        "wifi_sta_iface_rpc.cpp",
+        "someip_vlan_cfg.cpp",
+        "wifi_p2p_iface_rpc.cpp",
     ],
 
+    shared_libs: [
+        "libbase",
+        "libbinder_ndk",
+        "libcutils",
+        "liblog",
+        "libnl",
+        "libutils",
+        "libwifi-hal",
+        "libwifi-system-iface",
+        "libxml2",
+        "android.hardware.wifi-V1-ndk",
+        "libprotobuf-cpp-lite",
+        "libqti_proto_util",
+        "libqti_someip_util",
+        "libqti_rpc_common_util",
+        "libvsomeip3",
+    ],
+
+    static_libs: [
+        "android.hardware.automotive.can@libnetdevice",
+        "libnl++",
+    ],
+
+    export_include_dirs: [
+        ".",
+        "api",
+    ]
+}
+
+cc_library_shared {
+    name: "libqti_wifihal_rpc_cem_impl",
+    defaults: ["libqti_wifihal_rpc_impl-cppflags-defaults"],
+    proprietary: true,
+    compile_multilib: "first",
+    cppflags: [
+        "-Wall",
+        "-Wno-unused-parameter",
+        "-Wno-unused-lambda-capture",
+        "-Wno-unused-function",
+        "-Wno-ignored-attributes",
+        "-DWIFI_RPC_CEM",
+    ],
+    // Allow implicit fallthroughs in wifi_legacy_hal.cpp until they are fixed.
+    cflags: ["-Wno-error=implicit-fallthrough"],
+
+    local_include_dirs: [
+        "./src/",
+        "./api/",
+        "./",
+    ],
+
+    srcs: [
+        "src/aidl_struct_util.cpp",
+        "src/aidl_sync_util.cpp",
+        "src/ringbuffer.cpp",
+        "src/wifi_feature_flags.cpp",
+        "src/wifi_iface_util.cpp",
+        "src/wifi_legacy_hal.cpp",
+        "src/wifi_legacy_hal_factory.cpp",
+        "src/wifi_legacy_hal_stubs.cpp",
+        "src/wifi_mode_controller.cpp",
+        "src/wifi_nan_iface.cpp",
+        "src/wifi_p2p_iface.cpp",
+        "src/wifi_rtt_controller.cpp",
+        "src/wifi_status_util.cpp",
+        "wifi_rpc.cpp",
+        "wifi_chip_rpc.cpp",
+        "wifi_rpc_common.cpp",
+        "wifi_ap_iface_rpc.cpp",
+        "wifi_sta_iface_rpc.cpp",
+        "someip_vlan_cfg.cpp",
+        "wifi_p2p_iface_rpc.cpp"
+    ],
     shared_libs: [
         "libbase",
         "libbinder_ndk",

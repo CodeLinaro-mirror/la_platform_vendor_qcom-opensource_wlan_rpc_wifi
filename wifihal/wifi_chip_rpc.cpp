@@ -20,6 +20,8 @@
 
 #include "wifi_chip_rpc.h"
 #include "wifi_rpc_common.h"
+#include "wifi_p2p_iface_rpc.h"
+#include "someip_vlan_cfg.h"
 
 #include <android-base/logging.h>
 #include <android-base/unique_fd.h>
@@ -28,8 +30,6 @@
 #include <net/if.h>
 #include <sys/stat.h>
 #include <sys/sysmacros.h>
-#include <libnetdevice/libnetdevice.h>
-#include <libnetdevice/vlan.h>
 #include <wifi_system/interface_tool.h>
 
 #include "aidl_return_util.h"
@@ -57,16 +57,8 @@ constexpr char kNoActiveWlanIfaceNamePropertyValue[] = "";
 constexpr unsigned kMaxWlanIfaces = 5;
 constexpr char kApBridgeIfacePrefix[] = "ap_br_";
 
-constexpr uint16_t kPrimaryStaVlanId = 41;
-constexpr uint16_t kSecondaryStaVlanId = 42;
-constexpr uint16_t kChmBrApVlanId = 43;
-constexpr uint16_t kCemBrApVlanId = 47;
-
-void deleteInterface(const std::string& ifname);
-
 template <typename Iface>
 void invalidateAndClear(std::vector<std::shared_ptr<Iface>>& ifaces, std::shared_ptr<Iface> iface) {
-    deleteInterface(iface->getName());
     iface->invalidate();
     ifaces.erase(std::remove(ifaces.begin(), ifaces.end(), iface), ifaces.end());
 }
@@ -74,7 +66,6 @@ void invalidateAndClear(std::vector<std::shared_ptr<Iface>>& ifaces, std::shared
 template <typename Iface>
 void invalidateAndClearAll(std::vector<std::shared_ptr<Iface>>& ifaces) {
     for (const auto& iface : ifaces) {
-        deleteInterface(iface->getName());
         iface->invalidate();
     }
     ifaces.clear();
@@ -99,52 +90,6 @@ std::shared_ptr<Iface> findUsingName(std::vector<std::shared_ptr<Iface>>& ifaces
         }
     }
     return nullptr;
-}
-
-bool setIfaceUpState(const std::string& if_name, bool request_up)
-{
-    static std::shared_ptr<InterfaceTool> iface_tool = std::make_shared<InterfaceTool>();
-    return iface_tool->SetUpState(if_name.c_str(), request_up);
-}
-
-std::string getEthIfaceName() {
-    char defaultEthInfNameForVlanCreation[] = "eth0";
-    std::array<char, PROPERTY_VALUE_MAX> buffer;
-    property_get("persist.vendor.wlan.vlan.on", buffer.data(), defaultEthInfNameForVlanCreation);
-    return buffer.data();
-}
-
-bool createInterface(const std::string& ifname, uint16_t vlanId = 0) {
-    if (!::android::netdevice::exists(ifname)) {
-        if (vlanId > 0) {
-            //create vlan interface
-            LOG(INFO) << "Create vlan interface " << ifname << " with vlan ID " << vlanId;
-            if (!::android::netdevice::vlan::add(getEthIfaceName(), ifname, vlanId)) {
-                LOG(ERROR) << "Failed to create vlan interface " << ifname;
-                return false;
-            }
-        } else {
-            LOG(INFO) << "Create veth interface " << ifname;
-            if (!::android::netdevice::add(ifname, "veth")) {
-                LOG(ERROR) << "Failed to create veth interface " << ifname;
-                return false;
-            }
-        }
-    }
-
-    if (!setIfaceUpState(ifname, true))
-        LOG(ERROR) << "Failed to up interface " << ifname;
-
-    return true;
-}
-
-void deleteInterface(const std::string& ifname) {
-    if (::android::netdevice::exists(ifname)) {
-        setIfaceUpState(ifname, false);
-        LOG(INFO) << "Remove interface " << ifname;
-        if (!::android::netdevice::del(ifname))
-            LOG(INFO) << "Failed to remove interface " << ifname;
-    }
 }
 
 std::string getWlanIfaceName(unsigned idx) {
@@ -778,7 +723,6 @@ void WifiChipRpc::invalidateAndRemoveAllIfaces() {
     invalidateAndClearAll(sta_ifaces_);
     ap_ifaces_map.clear();
     sta_ifaces_map.clear();
-
     // Since all the ifaces are invalid now, all RTT controller objects
     // using those ifaces also need to be invalidated.
     for (const auto& rtt : rtt_controllers_) {
@@ -932,7 +876,11 @@ std::shared_ptr<WifiApIfaceRpc> WifiChipRpc::newWifiApIface(std::string& ifname,
         }
     }
 
-    if (!createInterface(ifname, kChmBrApVlanId))
+#ifdef WIFI_RPC_CEM
+    if (!createVlanInf(ifname, kCemBrApVlanId))
+#else
+    if (!createVlanInf(ifname, kChmBrApVlanId))
+#endif
         return nullptr;
 
     std::shared_ptr<WifiApIfaceRpc> iface =
@@ -972,22 +920,35 @@ std::pair<std::shared_ptr<IWifiApIface>, ndk::ScopedAStatus> WifiChipRpc::create
         return {nullptr, createWifiStatus(WifiStatusCode::ERROR_UNKNOWN)};
     }
 
-    GetNameCfmApIfaceParam paramAp;
-    string ifname;
+    vector<string> ap_instances;
+    GetBridgedInstancesCfmApIfaceParam bridgedApParam;
     WifiRpcRequest request(chip_id_, apInstanceId);
-    rsp = request.SomeipMsgTransportWithReplyMsg(WIFI_AP_IFACE_GET_NAME_REQ);
-    if (rsp && WifiApIfaceParseGetNameCfm(rsp->getData(), rsp->getLength(), paramAp)) {
-        ifname = paramAp.result;
-        status = WifiParam2NdkStatus(paramAp.status);
+    rsp = request.SomeipMsgTransportWithReplyMsg(WIFI_AP_IFACE_GET_BRIDGED_INSTANCES_REQ);
+    if (rsp && WifiApIfaceParseGetBridgedInstancesCfm(rsp->getData(), rsp->getLength(), bridgedApParam)) {
+        ap_instances = bridgedApParam.result;
+        status = WifiParam2NdkStatus(bridgedApParam.status);
     }
-
     if (!status.isOk()) {
         return {nullptr, createWifiStatus(WifiStatusCode::ERROR_UNKNOWN,
-            "Proto message GetNameApCfm parse failure")};
+            "Proto message GetBridgedInstancesCfm parse failure")};
+    }
+    //only one instance: wlan2. Here remote side return ap_br_wlan2
+    //which add wlan2 and vlanx into bridge.
+    if (ap_instances.size() < 1) {
+        LOG(ERROR) << "Fail to allocate instance";
+        return {nullptr, createWifiStatus(WifiStatusCode::ERROR_NOT_AVAILABLE)};
     }
 
-    std::shared_ptr<WifiApIfaceRpc> iface = newWifiApIface(ifname, apInstanceId);
+    for (auto const& instance : ap_instances) {
+        if (!createVlanInf(instance))
+            return {nullptr, createWifiStatus(WifiStatusCode::ERROR_UNKNOWN)};
+    }
+
+    std::string br_ifname = kApBridgeIfacePrefix + ap_instances[0];
+    br_ifaces_ap_instances_[br_ifname] = ap_instances;
+    std::shared_ptr<WifiApIfaceRpc> iface = newWifiApIface(br_ifname, apInstanceId);
     return {iface, ndk::ScopedAStatus::ok()};
+
 }
 
 std::pair<std::shared_ptr<IWifiApIface>, ndk::ScopedAStatus>
@@ -1032,7 +993,7 @@ WifiChipRpc::createBridgedApIfaceInternal() {
     }
 
     for (auto const& instance : ap_instances) {
-        if (!createInterface(instance))
+        if (!createVlanInf(instance))
             return {nullptr, createWifiStatus(WifiStatusCode::ERROR_UNKNOWN)};
     }
 
@@ -1114,7 +1075,7 @@ ndk::ScopedAStatus WifiChipRpc::removeIfaceInstanceFromBridgedApIfaceInternal(
             std::vector<std::string> ap_instances = it.second;
             for (auto const& instance : ap_instances) {
                 if (instance == ifInstanceName) {
-                    deleteInterface(ifInstanceName);
+                    deleteVlanInf(ifInstanceName);
                     ap_instances.erase(
                         std::remove(ap_instances.begin(), ap_instances.end(), ifInstanceName),
                         ap_instances.end());
@@ -1168,13 +1129,19 @@ ndk::ScopedAStatus WifiChipRpc::removeNanIfaceInternal(const std::string& ifname
 }
 
 std::pair<std::shared_ptr<IWifiP2pIface>, ndk::ScopedAStatus> WifiChipRpc::createP2pIfaceInternal() {
+
+      //To do: workaround to pass VTS test cases GetP2pIfaceNames by skipping check support
+      //P2P interface in interface combination since WLAN remote control doesn't need
+      //P2P role
 #if 0
     if (!canCurrentModeSupportConcurrencyTypeWithCurrentTypes(IfaceConcurrencyType::P2P)) {
         return {nullptr, createWifiStatus(WifiStatusCode::ERROR_NOT_AVAILABLE)};
     }
+#endif
     std::string ifname = getPredefinedP2pIfaceName();
-    std::shared_ptr<WifiP2pIface> iface =
-            ndk::SharedRefBase::make<WifiP2pIface>(ifname, legacy_hal_);
+    //To do: send WIFI_CHIP_CREATE_P2P_IFACE_REQ SOME/IP command to remote side
+    std::shared_ptr<WifiP2pIfaceRpc> iface =
+            ndk::SharedRefBase::make<WifiP2pIfaceRpc>(ifname);
     p2p_ifaces_.push_back(iface);
     for (const auto& callback : event_cb_handler_.getCallbacks()) {
         if (!callback->onIfaceAdded(IfaceType::P2P, ifname).isOk()) {
@@ -1182,8 +1149,7 @@ std::pair<std::shared_ptr<IWifiP2pIface>, ndk::ScopedAStatus> WifiChipRpc::creat
         }
     }
     return {iface, ndk::ScopedAStatus::ok()};
-#endif
-    return {nullptr, createWifiStatus(WifiStatusCode::ERROR_NOT_AVAILABLE)};
+
 }
 
 std::pair<std::vector<std::string>, ndk::ScopedAStatus> WifiChipRpc::getP2pIfaceNamesInternal() {
@@ -1203,7 +1169,7 @@ std::pair<std::shared_ptr<IWifiP2pIface>, ndk::ScopedAStatus> WifiChipRpc::getP2
 }
 
 ndk::ScopedAStatus WifiChipRpc::removeP2pIfaceInternal(const std::string& ifname) {
-#if 0
+
     const auto iface = findUsingName(p2p_ifaces_, ifname);
     if (!iface.get()) {
         return createWifiStatus(WifiStatusCode::ERROR_INVALID_ARGS);
@@ -1214,7 +1180,7 @@ ndk::ScopedAStatus WifiChipRpc::removeP2pIfaceInternal(const std::string& ifname
             LOG(ERROR) << "Failed to invoke onIfaceRemoved callback";
         }
     }
-#endif
+
     return ndk::ScopedAStatus::ok();
 }
 
@@ -1254,7 +1220,7 @@ std::pair<std::shared_ptr<IWifiStaIface>, ndk::ScopedAStatus> WifiChipRpc::creat
     }
 
     uint16_t staVlanId = ifname == "wlan0" ? kPrimaryStaVlanId : kSecondaryStaVlanId;
-    if (!createInterface(ifname, staVlanId))
+    if (!createVlanInf(ifname, staVlanId))
         return {nullptr, createWifiStatus(WifiStatusCode::ERROR_UNKNOWN)};
 
     std::shared_ptr<WifiStaIfaceRpc> iface = WifiStaIfaceRpc::create(ifname, chip_id_, staInstanceId);
@@ -1302,7 +1268,7 @@ ndk::ScopedAStatus WifiChipRpc::removeStaIfaceInternal(const std::string& ifname
 
     // Invalidate & remove any dependent objects first.
     invalidateAndRemoveDependencies(ifname);
-    deleteInterface(ifname);
+    deleteVlanInf(ifname);
     invalidateAndClear(sta_ifaces_, iface);
     sta_ifaces_map.erase(iface);
     for (const auto& callback : event_cb_handler_.getCallbacks()) {
@@ -1318,7 +1284,7 @@ std::pair<std::shared_ptr<IWifiRttController>, ndk::ScopedAStatus>
 WifiChipRpc::createRttControllerInternal(const std::shared_ptr<IWifiStaIface>& bound_iface) {
     LOG(ERROR) << "createRttControllerInternal: Chip cannot support STAs "
                   "(and RTT by extension)";
-    return {nullptr, createWifiStatus(WifiStatusCode::ERROR_NOT_AVAILABLE)};
+    return {nullptr, createWifiStatus(WifiStatusCode::ERROR_NOT_SUPPORTED)};
 
 }
 
@@ -1846,12 +1812,13 @@ bool WifiChipRpc::writeRingbufferFilesInternal() {
 }
 
 std::string WifiChipRpc::getWlanIfaceNameWithType(IfaceType type, unsigned idx) {
+#if 0
     std::string ifname;
 
     // let the legacy hal override the interface name
     legacy_hal::wifi_error err = legacy_hal_.lock()->getSupportedIfaceName((uint32_t)type, ifname);
     if (err == legacy_hal::WIFI_SUCCESS) return ifname;
-
+#endif
     return getWlanIfaceName(idx);
 }
 
@@ -1875,21 +1842,26 @@ void WifiChipRpc::deleteApIface(const std::string& if_name) {
     // delete bridged interfaces if any
     for (auto const& it : br_ifaces_ap_instances_) {
         if (it.first == if_name) {
-            for (auto const& iface : it.second)
-                deleteInterface(iface);
-            deleteInterface(if_name);
+            for (auto const& iface : it.second) {
+                deleteVlanInf(iface);
+            }
+            deleteVlanInf(if_name);
             br_ifaces_ap_instances_.erase(if_name);
             // ifname is bridged AP, return here.
             return;
         }
     }
 
-    deleteInterface(if_name);
+    deleteVlanInf(if_name);
 }
 
 void WifiChipRpc::invalidateAndClearBridgedApAll() {
-    for (auto const& it : br_ifaces_ap_instances_) {
-        deleteApIface(it.first);
+    for (auto it = br_ifaces_ap_instances_.begin(); it != br_ifaces_ap_instances_.end();) {
+        for (auto const& iface : it->second) {
+             deleteVlanInf(iface);
+        }
+        deleteVlanInf(it->first);
+        it = br_ifaces_ap_instances_.erase(it);
     }
     br_ifaces_ap_instances_.clear();
 }

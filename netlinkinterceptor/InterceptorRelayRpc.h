@@ -25,14 +25,16 @@
 #include <libnl++/MessageMutator.h>
 #include <queue>
 #include <vector>
+#include <utility>
 #include <mutex>
 #include <thread>
-
 #include <message_queue.h>
+#include <someip_util.h>
+#include <libnlinterceptor/libnlinterceptor.h>
 
 namespace android::nlinterceptor {
 
-typedef MessageQueue<std::shared_ptr<std::vector<uint8_t>>> SomeipPayloadQueue;
+using LibInterceptedSocket = ::android::nlinterceptor::InterceptedSocket;
 
 class InterceptorRelayRpc {
    public:
@@ -63,7 +65,7 @@ class InterceptorRelayRpc {
     /**
      * create remote netlink socket and spawns relay thread.
      */
-    bool CreateSocketRpc();
+    std::pair<bool, LibInterceptedSocket> CreateSocketRpc();
 
     /**
      * Subscribes the internal socket to a single Netlink multicast group.
@@ -81,6 +83,10 @@ class InterceptorRelayRpc {
      */
     bool unsubscribeGroup(uint32_t nlGroup);
 
+    /**
+     * handle netlink message and forward to local client(wificond)
+     */
+    void handleNlmsgFromRemote(uint8_t* data, size_t length);
 
    private:
     std::string mClientName;  ///< Name of client (Wificond, for example).
@@ -89,11 +95,6 @@ class InterceptorRelayRpc {
     const uint32_t mNlFamily = 0;
     int32_t mRemoteNlPid = 0;
     int32_t mRemoteNlFamily = 0;
-
-    /**
-     * queue saved nlmsg from remote side, it's used in mMsgFromRemoteToLocalThread.
-     */
-    std::shared_ptr<SomeipPayloadQueue> nlmsgFromRemoteQueue;
 
     /**
      * If set to true, the relay thread should be running. Setting this to false
@@ -112,11 +113,6 @@ class InterceptorRelayRpc {
     void msgFromLocalToRemote();
 
     /**
-     * handle netlink message and forward to local client(wificond)
-     */
-    void handleNlmsgFromRemote(std::shared_ptr<std::vector<uint8_t>>& payload);
-
-    /**
      * Reads incoming Netlink messages destined for mNlSocket from remote target
      * then forward to local client(wificond) via API handleNlmsgFromRemote()
      */
@@ -127,10 +123,6 @@ class InterceptorRelayRpc {
      */
     std::thread mMsgFromLocalToRemoteThread;
 
-    /**
-     * forward netlink message from remote target to local client(wificond)
-     */
-    std::thread mMsgFromRemoteToLocalThread;
 };
 
 }  // namespace android::nlinterceptor

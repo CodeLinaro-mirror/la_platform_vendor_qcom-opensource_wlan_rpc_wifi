@@ -20,6 +20,7 @@
 
 #include "InterceptorRelayRpc.h"
 #include "nlinterceptor_someip_manage.h"
+#include <interceptor_message_def.h>
 
 #include <utils/Log.h>
 #include <libnlinterceptor/libnlinterceptor.h>
@@ -47,19 +48,13 @@ InterceptorRelayRpc::InterceptorRelayRpc(uint32_t nlFamily, uint32_t clientNlPid
     : mClientName(clientName),
       mNlSocket(std::make_optional<nl::Socket>(nlFamily, 0, 0)),
       mClientNlPid(clientNlPid),
-      mNlFamily(nlFamily) {
-      nlmsgFromRemoteQueue = std::make_shared<SomeipPayloadQueue>();
-}
+      mNlFamily(nlFamily) {}
 
 InterceptorRelayRpc::~InterceptorRelayRpc() {
     mRunning = false;
     if (mMsgFromLocalToRemoteThread.joinable())
         mMsgFromLocalToRemoteThread.join();
 
-    if (mMsgFromRemoteToLocalThread.joinable())
-        mMsgFromRemoteToLocalThread.join();
-
-    nlmsgFromRemoteQueue->clear();
 }
 
 uint32_t InterceptorRelayRpc::getPid() {
@@ -94,7 +89,7 @@ bool InterceptorRelayRpc::nlmsg2ProtoAndSend(const nl::Buffer<nlmsghdr>& msg) {
     if (SerializeNlmsgInfo(nlmsgInfo, payload)) {
         if (SomeipMsgTransportWithoutReply(INTERCEPTOR_SEND_NLMSG_REQ, payload))
             return true;
-	}
+    }
 
      return false;
 }
@@ -184,25 +179,19 @@ static void updateTSF(nl::MessageMutator& msg) {
 
 }
 
-void  InterceptorRelayRpc::handleNlmsgFromRemote(std::shared_ptr<std::vector<uint8_t>>& payload) {
-
-    auto length = payload->size();
-    if (length <= 0 || length % 4 != 0 || length > 65536) {
-         LOG(ERROR) << "msgFromRemoteToLocal: msg invalid length  " << length;
-         return;
-      }
+void  InterceptorRelayRpc::handleNlmsgFromRemote(uint8_t* data, size_t length) {
 
      // Need to modify BSS TSF attr with local time
       // the time after kernel boot up in remote is different with local one.
       // Framework will compare the BSS TSF in attr with local Clock.getElapsedSinceBootNanos()
       // if BSS TSF in attr is smaller than Clock.getElapsedSinceBootNanos(),
       // scan results will be filtered out.
-      nl::MessageMutator nlmsgsPtr(reinterpret_cast<nlmsghdr*>(payload->data()), length);
+      nl::MessageMutator nlmsgsPtr(reinterpret_cast<nlmsghdr*>(data + 8), length - 8);
       for (auto nlmsg : nlmsgsPtr) {
            updateTSF(nlmsg);
       }
 
-     nl::Buffer<nlmsghdr> msg(reinterpret_cast<nlmsghdr*>(payload->data()), length);
+     nl::Buffer<nlmsghdr> msg(reinterpret_cast<nlmsghdr*>(data + 8), length -8 );
 
      if constexpr (kSuperVerbose) {
           LOG(VERBOSE) << "[nlmsg]remote --> wificond, length: " << length;
@@ -216,23 +205,7 @@ void  InterceptorRelayRpc::handleNlmsgFromRemote(std::shared_ptr<std::vector<uin
       }
 }
 
-void InterceptorRelayRpc::msgFromRemoteToLocal() {
-    while (mRunning) {
-        auto lock = nlmsgFromRemoteQueue->acquireLock();
-        while(!nlmsgFromRemoteQueue->empty()) {
-	    auto payload = nlmsgFromRemoteQueue->front();
-	    nlmsgFromRemoteQueue->pop();
-            lock.unlock();
-
-            handleNlmsgFromRemote(payload);
-
-            lock.lock();
-        }
-    }
-}
-
-bool InterceptorRelayRpc::CreateSocketRpc() {
-
+std::pair<bool, LibInterceptedSocket> InterceptorRelayRpc::CreateSocketRpc() {
     bool result = false;
     vector<uint8_t> payload;
     CreateSocketCfmParam param;
@@ -242,13 +215,14 @@ bool InterceptorRelayRpc::CreateSocketRpc() {
             if (param.status.status == 0) {
                 mRemoteNlPid = param.result.portId;
                 mRemoteNlFamily = param.result.nlFamily;
-                LOG(DEBUG) << "CreateSocketRpc: open remote socket whose pid is : uint32 " << uint32_t(mRemoteNlPid) << " nlFamily is : " << mRemoteNlFamily;
+                LOG(DEBUG) << "CreateSocketRpc: open remote socket whose pid is : uint32 " 
+                           << uint32_t(mRemoteNlPid) << " nlFamily is : " << mRemoteNlFamily;
                 result = true;
              }
          }
     }
 
-    return result;
+    return std::make_pair(result, LibInterceptedSocket(mRemoteNlFamily, mRemoteNlPid));
 }
 
 bool InterceptorRelayRpc::closeSocketRpc() {
@@ -273,12 +247,11 @@ bool InterceptorRelayRpc::closeSocketRpc() {
 
 bool InterceptorRelayRpc::start() {
     if (mRunning) {
-        LOG(ERROR)
+        LOG(DEBUG)
             << "Can't relay messages: InterceptorRelayRpc is already running!";
         return false;
     }
-    if (mMsgFromLocalToRemoteThread.joinable() ||
-        mMsgFromRemoteToLocalThread.joinable()) {
+    if (mMsgFromLocalToRemoteThread.joinable()) {
         LOG(ERROR) << "relay thread is already running!";
         return false;
     }
@@ -288,11 +261,9 @@ bool InterceptorRelayRpc::start() {
     }
 
     mRunning = true;
-    registerRemoteSocket(mRemoteNlFamily, mRemoteNlPid, nlmsgFromRemoteQueue);
     mMsgFromLocalToRemoteThread = std::thread(&InterceptorRelayRpc::msgFromLocalToRemote, this);
-    mMsgFromRemoteToLocalThread = std::thread(&InterceptorRelayRpc::msgFromRemoteToLocal, this);
 
-    LOG(VERBOSE) << "Relay threads initialized";
+    LOG(DEBUG) << "Relay threads initialized";
     return true;
 }
 
