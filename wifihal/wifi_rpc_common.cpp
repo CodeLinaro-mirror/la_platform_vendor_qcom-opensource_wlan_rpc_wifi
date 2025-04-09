@@ -4,6 +4,8 @@
  */
 
 #include <aidl/android/hardware/wifi/WifiStatusCode.h>
+#include <android/binder_process.h>
+#include <android/binder_manager.h>
 #include <android-base/logging.h>
 #include <someip_common_def.h>
 #include <utils/Log.h>
@@ -43,7 +45,8 @@ static uint16_t instance_id;
 
 static void print_someip_info(uint16_t methodID,  uint8_t* data,  size_t length)
 {
-    ALOGD("Send SOME/IP message methodID: 0x%0x, payload length: %d", methodID, length);
+    LOG(DEBUG) << "Send SOME/IP message methodID: 0x" << std::hex << methodID
+        <<  " payload length: 0x"<< std::hex  << length;
 }
 
 template <typename ProtoFuncT, typename... Args>
@@ -51,7 +54,7 @@ static bool WifiParseEventPayload(uint8_t* data, size_t length,
     ProtoFuncT&& protoFunc, uint16_t& chipId, uint16_t& ifaceId, Args&&... args)
 {
     if (!data || length < WIFI_MESSAGE_PAYLOAD_HEADER_SIZE) {
-        ALOGE("rpc event: invalid payload length %d", length);
+        LOG(ERROR) << "rpc event: invalid payload length " << length;
         return false;
     }
 
@@ -97,14 +100,14 @@ static void handleWifiEventSubsystemRestart(uint8_t *data, size_t length)
     if (WifiParseEventPayload(data, length, &WifiParseOnSubsystemRestartInd,
         chipId, ifaceId, param)) {
         for (const auto& callback : iwifi_rpc->getEventCallbacks()) {
-            ALOGD("Attempting to invoke onSubsystemRestart callback");
+            LOG(INFO) << "Attempting to invoke onSubsystemRestart callback";
             if (!callback->onSubsystemRestart(param).isOk())
-                ALOGE("Failed to invoke onSubsystemRestart callback");
+                LOG(ERROR) << "Failed to invoke onSubsystemRestart callback";
             else
-                ALOGD("Succeeded to invoke onSubsystemRestart callback");
+                LOG(INFO) << "Succeeded to invoke onSubsystemRestart callback";
         }
     } else {
-        ALOGE("%s: message parse failure", __func__);
+        LOG(ERROR) << "handleWifiEventSubsystemRestart: message parse failure";
     }
 }
 
@@ -118,12 +121,12 @@ static void handleWifiChipEventRaidoModeChange(uint8_t *data, size_t length)
         if (chip) {
             for (const auto& callback : chip->getEventCallbacks()) {
                 if (!callback->onRadioModeChange(param).isOk()) {
-                    ALOGE("Failed to invoke onRadioModeChange callback");
+                    LOG(ERROR) << "Failed to invoke onRadioModeChange callback";
                 }
             }
         }
     } else {
-        ALOGE("%s: message parse failure", __func__);
+        LOG(ERROR) << "handleWifiChipEventRaidoModeChange: message parse failure";
     }
 }
 
@@ -140,12 +143,12 @@ static void handleWifiStaIfaceEventOnBackgroundFullScanResult(uint8_t *data,
             for (const auto& callback : staIface->getEventCallbacks()) {
                 if (!callback->onBackgroundFullScanResult(param.cmdId,
                     param.bucketsScanned, param.result).isOk()) {
-                    ALOGE("Invoke onBackgroundFullScanResult callback fail");
+                    LOG(ERROR) << "Invoke onBackgroundFullScanResult callback fail";
                 }
             }
         }
     } else {
-        ALOGE("%s: message parse failure", __func__);
+        LOG(ERROR) << "handleWifiStaIfaceEventOnBackgroundFullScanResult: message parse failure";
     }
 }
 
@@ -160,12 +163,12 @@ static void handleWifiStaIfaceEventOnBackgroundScanFailure(uint8_t *data,
         if (staIface) {
             for (const auto& callback : staIface->getEventCallbacks()) {
                 if (!callback->onBackgroundScanFailure(param).isOk()) {
-                    ALOGE("Failed to invoke onBackgroundScanFailure callback");
+                    LOG(ERROR) << "Failed to invoke onBackgroundScanFailure callback";
                 }
             }
         }
     } else {
-        ALOGE("%s: message parse failure", __func__);
+        LOG(ERROR) << "handleWifiStaIfaceEventOnBackgroundScanFailure: message parse failure";
     }
 }
 
@@ -181,12 +184,12 @@ static void handleWifiStaIfaceEventOnBackgroundScanResults(uint8_t *data,
             for (const auto& callback : staIface->getEventCallbacks()) {
                 if (!callback->onBackgroundScanResults(param.cmdId,
                     param.scanDatas).isOk()) {
-                    ALOGE("Failed to invoke onBackgroundScanResults callback");
+                    LOG(ERROR) << "Failed to invoke onBackgroundScanResults callback";
                 }
             }
         }
     } else {
-        ALOGE("%s: message parse failure", __func__);
+        LOG(ERROR) << ": message parse failure";
     }
 }
 
@@ -202,12 +205,12 @@ static void handleWifiStaIfaceEventOnRssiThresholdBreached(uint8_t *data,
             for (const auto& callback : staIface->getEventCallbacks()) {
                 if (!callback->onRssiThresholdBreached(param.cmdId,
                     param.currBssid, param.currRssi).isOk()) {
-                    ALOGE("Failed to invoke onRssiThresholdBreached callback");
+                    LOG(ERROR) << "Failed to invoke onRssiThresholdBreached callback";
                 }
             }
         }
     } else {
-        ALOGE("%s: message parse failure", __func__);
+        LOG(ERROR) << "handleWifiStaIfaceEventOnRssiThresholdBreached: message parse failure";
     }
 }
 
@@ -241,14 +244,45 @@ static void WifiHalRpcInitEventHandler()
         &handleWifiStaIfaceEventOnRssiThresholdBreached;
 }
 
+static bool createAndRegisterAidlService() {
+    iwifi_rpc = ndk::SharedRefBase::make<WifiRpc>();
+    if (!iwifi_rpc)
+        return false;
+
+    LOG(INFO) << "Add Wifi HAL RPC service";
+    std::string instance =
+        std::string() + aidl::android::hardware::wifi::WifiRpc::descriptor + "/default";
+
+    //To do: need to consider register lazy service in android.hardware.wifi-service-lazy
+    if (AServiceManager_addService(
+        iwifi_rpc->asBinder().get(), instance.c_str()) != STATUS_OK) {
+        return false;
+     }
+
+     return true;
+}
+
 static void WifiHalRpcAvailabilityHandler(int32_t service_id,
     int32_t instance_id, bool available)
 {
-    ALOGI("RPC service [%04x:%04x] %s.", service_id, instance_id,
-        available ? "available" : "unavailable");
+    LOG(INFO) << "RPC service ["  << std::hex << service_id
+        << "." << instance_id << "] is " <<
+        (available ? "available" : "unavailable");
 
-    if (!available)
+    if (available) {
+        if (!createAndRegisterAidlService())
+            LOG(ERROR) << "Fail to register wifi HAL";
+    } else {
+        //Note: Here unavailable means available -> unavailable.
+        //If the initial state is unavailable, it will not go here
+        if (client) {
+            client->stop();
+            client->deinit();
+            client.reset();
+            Someip::destroy();
+        }
         LOG(FATAL) << "SOMEIP connection lost";
+    }
 }
 
 static void WifiHalRpcEventHandler(std::shared_ptr<SomeipMessage> event)
@@ -259,11 +293,11 @@ static void WifiHalRpcEventHandler(std::shared_ptr<SomeipMessage> event)
     if (item != event_handler_map.end())
         handler = item->second;
     if (!handler) {
-        ALOGE("Received unsupported event 0x%x", methodId);
+        LOG(ERROR) << "Received unsupported event 0x" << std::hex <<  methodId;
         return;
     }
 
-    ALOGD("Received rpc event 0x%x", methodId);
+    LOG(DEBUG) << "Received rpc event 0x" << std::hex <<  methodId;
 
     handler(event->getData(), event->getLength());
 }
@@ -304,19 +338,14 @@ static std::string getSomeipAppName()
 #endif
 }
 
-std::shared_ptr<BnWifi> createWifiRpc()
+bool wifiRpcServiceStart()
 {
-    if (iwifi_rpc) {
-        ALOGI("Wifi hal rpc already started");
-        return iwifi_rpc;
-    }
-
     //VLAN creation depends on ethernet interface exist
     if (waitForEthInfExists()) {
         createVlanInf(kSomeIpMsgIfName, kSomeIpMsgVlanId);
     } else {
-        ALOGE("fail to create VLAN interface %s for SOME/IP message",
-              kSomeIpMsgIfName.c_str());
+        LOG(ERROR) << "fail to create VLAN interface "
+            << kSomeIpMsgIfName << " for SOME/IP message";
     }
 
     WifiHalRpcInitEventHandler();
@@ -330,15 +359,14 @@ std::shared_ptr<BnWifi> createWifiRpc()
 
     Someip::setup(callback);
     client = std::make_shared<SomeipClient>(getSomeipAppName(), context);
+
     if (!client || !client->start(true)) {
-        ALOGE("Wifi hal someip client start fail");
+        LOG(ERROR) << "Wifi hal someip client start fail";
         Someip::destroy();
-        return nullptr;
+        return false;
     }
 
-    iwifi_rpc = ndk::SharedRefBase::make<WifiRpc>();
-
-    return iwifi_rpc;
+    return true;
 }
 
 void wifiRpcDeinit()
@@ -369,7 +397,8 @@ std::shared_ptr<SomeipMessage> WifiRpcRequest::CreateRequest(uint16_t methodId,
         SomeipMessage::createRequest(WIFI_HAL_SERVICE_ID, instance_id,
             methodId, std::vector<uint8_t>(), reliable_));
     if (!request) {
-        ALOGE("Fail to create request message with method id 0x%x", methodId);
+        LOG(ERROR) << "Fail to create request message with method id 0x "
+            << std::hex << methodId;
         return nullptr;
     }
 
@@ -401,7 +430,8 @@ std::shared_ptr<SomeipMessage> WifiRpcRequest::SomeipMsgTransportWithReplyMsg(
 
     auto response = client->sendRequestAndWaitForReply(request, timeout);
     if (!response)
-        ALOGE("no someip response message %04x received", request->getMethodId());
+        LOG(ERROR) << "no someip response message 0x" << std::hex
+            << request->getMethodId() << " received";
 
     return response;
 }

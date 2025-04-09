@@ -35,7 +35,8 @@ static bool isEnableVerboseLog = false;
 
 static void print_someip_info(uint16_t methodID,  uint8_t* data,  size_t length)
 {
-    ALOGD("Send SOME/IP message methodID: 0x%0x, payload length: %d", methodID, length);
+    LOG(DEBUG) << "Send SOME/IP message methodID: 0x" << methodID
+        << " payload length: " << length;
 }
 
 static void handleQtiWifiOnCtrlEvent(uint8_t *data, size_t length) {
@@ -43,10 +44,10 @@ static void handleQtiWifiOnCtrlEvent(uint8_t *data, size_t length) {
     if (QtiWifiParseOnCtrlEventInd(data, length, param)) {
         for (const auto& callback : iQtiWifi->getEventCallbacks()) {
              if (!callback->onCtrlEvent(param.iface, param.event).isOk())
-                 ALOGE("Failed to invoke onCtrlEvent callback");
+                 LOG(ERROR) << "Failed to invoke onCtrlEvent callback";
         }
     } else {
-      ALOGE("%s: message parse failure", __func__);
+        LOG(ERROR) << "handleQtiWifiOnCtrlEvent: message parse failure";
     }
 }
 
@@ -73,10 +74,12 @@ static int registerAidlService()
 
 static void QtiWifiRpcAvailabilityHandler(int32_t service_id, int32_t instance_id, bool available)
 {
-    ALOGI("QtiWifi Rpc service [%04x:%04x] %s.", service_id, instance_id, available ? "available" : "unavailable");
+    LOG(INFO) << "RPC service ["  << std::hex << service_id
+        << "." << instance_id << "] is " <<
+        (available ? "available" : "unavailable");
 
     if (available) {
-        ALOGI("SOME/IP connection available");
+        LOG(INFO) << "SOME/IP connection available";
     } else {
         LOG(FATAL) << "SOMEIP connection lost";
     }
@@ -90,11 +93,11 @@ static void QtiWifiRpcEventHandler(std::shared_ptr<SomeipMessage> event)
     if (item != event_handler_map.end())
         handler = item->second;
     if (!handler) {
-        ALOGE("Received unsupported event 0x%x", methodId);
+        LOG(ERROR) << "Received unsupported event 0x" << std::hex <<  methodId;
         return;
     }
 
-    ALOGD("Received rpc event 0x%x", methodId);
+    LOG(DEBUG) << "Received rpc event 0x" << std::hex <<  methodId;
 
     handler(event->getData(), event->getLength());
 }
@@ -163,10 +166,11 @@ void qtiWifiRpc()
     Someip::setup(callback);
     client = std::make_shared<SomeipClient>(getSomeipAppName(), context);
     if (registerAidlService()) {
-       ALOGE("Register qtiwifi rpc aidl service failed.");
+       LOG(ERROR) << "Register qtiwifi rpc aidl service failed.";
     }
     if (!client || !client->start(true)) {
-        ALOGE(" QtiWifi Someip client [%s] start failed.", getSomeipAppName().c_str());
+        LOG(ERROR) << " QtiWifi Someip client [" << getSomeipAppName()
+            << "]" << "start failed.";
         Someip::destroy();
     }
 }
@@ -208,7 +212,7 @@ std::shared_ptr<SomeipMessage> SomeipMsgTransportWithReplyMsg(uint16_t type, vec
 
     auto resp = QtiWifiRpcSendRequestAndWaitReply(type, payload);
     if (!resp)
-        ALOGE("no someip response message %04x received", type);
+        LOG(ERROR) << "no someip response message 0x" << std::hex << type << " received";
 
     return resp;
 }
